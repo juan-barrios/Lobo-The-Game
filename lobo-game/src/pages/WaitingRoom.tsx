@@ -91,6 +91,7 @@ export default function WaitingRoom() {
   };
 
   const handleToggleConfig = () => {
+    if (!room) return;
     if (!showConfig) {
       setConfigDraft(room.configuration);
     }
@@ -98,6 +99,7 @@ export default function WaitingRoom() {
   };
 
   const handleWerewolfChange = (delta: number) => {
+    if (!room) return;
     setConfigDraft(prev => {
       const baseConfig = prev ?? room.configuration;
       const nextCount = Math.min(
@@ -109,6 +111,7 @@ export default function WaitingRoom() {
   };
 
   const toggleRole = (roleId: RoleType) => {
+    if (!room) return;
     setConfigDraft(prev => {
       const baseConfig = prev ?? room.configuration;
       const currentRoles = baseConfig.enabledRoles;
@@ -120,6 +123,7 @@ export default function WaitingRoom() {
   };
 
   const toggleBooleanConfig = (key: 'voteAssistance' | 'narratorEnabled') => {
+    if (!room) return;
     setConfigDraft(prev => {
       const baseConfig = prev ?? room.configuration;
       return { ...baseConfig, [key]: !baseConfig[key] };
@@ -127,6 +131,7 @@ export default function WaitingRoom() {
   };
 
   const handleSaveConfiguration = () => {
+    if (!room) return;
     updateConfiguration(configDraft ?? room.configuration);
     setShowConfig(false);
   };
