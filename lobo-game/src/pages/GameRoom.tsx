@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { getRole } from '../utils/roles';
 import { narrator } from '../utils/narrator';
@@ -9,6 +9,7 @@ import './GameRoom.css';
 
 export default function GameRoom() {
   const navigate = useNavigate();
+  const { roomCode: roomCodeParam } = useParams<{ roomCode: string }>();
   const {
     room,
     currentPlayer,
@@ -28,8 +29,14 @@ export default function GameRoom() {
   useEffect(() => {
     if (!room || !currentPlayer) {
       navigate('/');
+      return;
     }
-  }, [room, currentPlayer, navigate]);
+
+    // Redirect to the correct room path if mismatch
+    if (roomCodeParam && room.code !== roomCodeParam) {
+      navigate(`/game/${room.code}`);
+    }
+  }, [room, currentPlayer, roomCodeParam, navigate]);
 
   useEffect(() => {
     if (room?.phase === 'finished') {
