@@ -50,7 +50,10 @@ export default function GameRoom() {
 
     const announceWithRole = async () => {
       // Announce player's role before first night (round 1)
-      if (room.phase === 'night' && room.round === 1 && !hasAnnouncedRole.current && currentPlayer.role) {
+      const isFirstNight = room.phase === 'night' && room.round === 1;
+      const shouldAnnounceRole = isFirstNight && !hasAnnouncedRole.current && currentPlayer.role;
+      
+      if (shouldAnnounceRole && currentPlayer.role) {
         hasAnnouncedRole.current = true;
         const role = getRole(currentPlayer.role);
         await narrator.announcePlayerRole(currentPlayer.name, role.name);
@@ -267,6 +270,7 @@ export default function GameRoom() {
           <p>You are observing as moderator</p>
           <p className="hint">You cannot participate in voting.</p>
           <div className="vote-progress">
+            {/* Exclude moderator (creator) from vote count since they don't participate */}
             <p>
               Votes: {room.votes.length} / {alivePlayers.filter(p => !p.isCreator).length}
             </p>

@@ -6,6 +6,9 @@ import { getRole, getSpecialRoles } from '../utils/roles';
 import type { RoleType } from '../types/game';
 import './WaitingRoom.css';
 
+// Time to wait for Firebase listener to populate room data from session storage
+const SESSION_CHECK_DELAY_MS = 500;
+
 export default function WaitingRoom() {
   const navigate = useNavigate();
   const { room, currentPlayer, isCreator, updateConfiguration, startGame, leaveRoom } = useGame();
@@ -19,7 +22,7 @@ export default function WaitingRoom() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setHasCheckedSession(true);
-    }, 500);
+    }, SESSION_CHECK_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
 
