@@ -1,6 +1,7 @@
-import { useReducer, type ReactNode, useCallback } from 'react';
-import { v4 as uuidv4 } from 'uuid';
-import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase } from '../types/game';
+import { useReducer, type ReactNode, useCallback, useEffect } from 'react';
+import { ref, set, get, onValue, push, update, remove } from 'firebase/database';
+import { database } from '../firebase';
+import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType } from '../types/game';
 import { generateRoomCode, assignRoles } from '../utils/roles';
 import { GameContext, type GameContextType } from './gameContextType';
 
@@ -14,20 +15,21 @@ interface GameState {
 type GameAction =
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
-  | { type: 'CREATE_ROOM'; payload: { room: GameRoom; player: Player } }
-  | { type: 'JOIN_ROOM'; payload: { room: GameRoom; player: Player } }
+  | { type: 'SET_ROOM'; payload: GameRoom | null }
+  | { type: 'SET_PLAYER'; payload: Player | null }
   | { type: 'UPDATE_ROOM'; payload: GameRoom }
-  | { type: 'ADD_PLAYER'; payload: Player }
-  | { type: 'REMOVE_PLAYER'; payload: string }
-  | { type: 'UPDATE_CONFIGURATION'; payload: Partial<GameConfiguration> }
-  | { type: 'START_GAME' }
-  | { type: 'CHANGE_PHASE'; payload: GamePhase }
-  | { type: 'SET_NIGHT_SUBPHASE'; payload: NightSubPhase }
-  | { type: 'SUBMIT_VOTE'; payload: Vote }
-  | { type: 'KILL_PLAYER'; payload: string }
-  | { type: 'END_GAME'; payload: 'werewolves' | 'villagers' | 'lovers' }
-  | { type: 'RESET_GAME' }
   | { type: 'LEAVE_ROOM' };
+
+interface FirebasePlayerData {
+  name: string;
+  isAdmin: boolean;
+  joinedAt: number;
+  role?: RoleType;
+  isAlive?: boolean;
+  hasVoted?: boolean;
+  votedFor?: string;
+  loverId?: string;
+}
 
 const initialState: GameState = {
   room: null,
@@ -36,38 +38,28 @@ const initialState: GameState = {
   error: null,
 };
 
-// Storage for rooms (simulating backend - will be replaced with Firebase)
-// Uses localStorage for persistence across page refreshes
-const STORAGE_KEY = 'lobo_game_rooms';
-const CURRENT_GAME_KEY = 'lobo_current_game';
+// SessionStorage for player info (persists across page refreshes)
+const PLAYER_ID_KEY = 'lobo_player_id';
+const PLAYER_NAME_KEY = 'lobo_player_name';
+const ROOM_CODE_KEY = 'lobo_room_code';
 
-function loadRoomsFromStorage(): Map<string, GameRoom> {
+function savePlayerToSession(playerId: string, playerName: string, roomCode: string): void {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      return new Map(Object.entries(parsed));
-    }
-  } catch {
-    // Ignore errors, start fresh
-  }
-  return new Map();
-}
-
-function saveRoomsToStorage(rooms: Map<string, GameRoom>): void {
-  try {
-    const obj = Object.fromEntries(rooms);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+    sessionStorage.setItem(PLAYER_ID_KEY, playerId);
+    sessionStorage.setItem(PLAYER_NAME_KEY, playerName);
+    sessionStorage.setItem(ROOM_CODE_KEY, roomCode);
   } catch {
     // Ignore storage errors
   }
 }
 
-function loadCurrentGame(): { room: GameRoom; player: Player } | null {
+function loadPlayerFromSession(): { playerId: string; playerName: string; roomCode: string } | null {
   try {
-    const stored = localStorage.getItem(CURRENT_GAME_KEY);
-    if (stored) {
-      return JSON.parse(stored);
+    const playerId = sessionStorage.getItem(PLAYER_ID_KEY);
+    const playerName = sessionStorage.getItem(PLAYER_NAME_KEY);
+    const roomCode = sessionStorage.getItem(ROOM_CODE_KEY);
+    if (playerId && playerName && roomCode) {
+      return { playerId, playerName, roomCode };
     }
   } catch {
     // Ignore errors
@@ -75,24 +67,14 @@ function loadCurrentGame(): { room: GameRoom; player: Player } | null {
   return null;
 }
 
-function saveCurrentGame(room: GameRoom | null, player: Player | null): void {
+function clearPlayerSession(): void {
   try {
-    if (room && player) {
-      localStorage.setItem(CURRENT_GAME_KEY, JSON.stringify({ room, player }));
-    } else {
-      localStorage.removeItem(CURRENT_GAME_KEY);
-    }
+    sessionStorage.removeItem(PLAYER_ID_KEY);
+    sessionStorage.removeItem(PLAYER_NAME_KEY);
+    sessionStorage.removeItem(ROOM_CODE_KEY);
   } catch {
     // Ignore storage errors
   }
-}
-
-const roomsStorage = loadRoomsFromStorage();
-
-function saveAndReturn(state: GameState): GameState {
-  saveRoomsToStorage(roomsStorage);
-  saveCurrentGame(state.room, state.currentPlayer);
-  return state;
 }
 
 function gameReducer(state: GameState, action: GameAction): GameState {
@@ -103,221 +85,17 @@ function gameReducer(state: GameState, action: GameAction): GameState {
     case 'SET_ERROR':
       return { ...state, error: action.payload };
     
-    case 'CREATE_ROOM': {
-      roomsStorage.set(action.payload.room.code, action.payload.room);
-      const newState = {
-        ...state,
-        room: action.payload.room,
-        currentPlayer: action.payload.player,
-        isLoading: false,
-        error: null,
-      };
-      return saveAndReturn(newState);
-    }
+    case 'SET_ROOM':
+      return { ...state, room: action.payload };
     
-    case 'JOIN_ROOM': {
-      roomsStorage.set(action.payload.room.code, action.payload.room);
-      const newState = {
-        ...state,
-        room: action.payload.room,
-        currentPlayer: action.payload.player,
-        isLoading: false,
-        error: null,
-      };
-      return saveAndReturn(newState);
-    }
+    case 'SET_PLAYER':
+      return { ...state, currentPlayer: action.payload };
     
-    case 'UPDATE_ROOM': {
-      roomsStorage.set(action.payload.code, action.payload);
-      const newState = { ...state, room: action.payload };
-      return saveAndReturn(newState);
-    }
-    
-    case 'ADD_PLAYER': {
-      if (!state.room) return state;
-      const updatedRoom = {
-        ...state.room,
-        players: [...state.room.players, action.payload],
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      const newState = { ...state, room: updatedRoom };
-      return saveAndReturn(newState);
-    }
-    
-    case 'REMOVE_PLAYER': {
-      if (!state.room) return state;
-      const updatedRoom = {
-        ...state.room,
-        players: state.room.players.filter(p => p.id !== action.payload),
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      const newState = { ...state, room: updatedRoom };
-      return saveAndReturn(newState);
-    }
-    
-    case 'UPDATE_CONFIGURATION': {
-      if (!state.room) return state;
-      const updatedRoom = {
-        ...state.room,
-        configuration: { ...state.room.configuration, ...action.payload },
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      const newState = { ...state, room: updatedRoom };
-      return saveAndReturn(newState);
-    }
-    
-    case 'START_GAME': {
-      if (!state.room) return state;
-      
-      const playerIds = state.room.players.map(p => p.id);
-      const roleAssignments = assignRoles(playerIds, {
-        werewolfCount: state.room.configuration.werewolfCount,
-        enabledRoles: state.room.configuration.enabledRoles,
-      });
-      
-      const playersWithRoles = state.room.players.map(p => ({
-        ...p,
-        role: roleAssignments.get(p.id),
-        isAlive: true,
-        hasVoted: false,
-      }));
-      
-      const hasCupid = state.room.configuration.enabledRoles.includes('cupid');
-      
-      const updatedRoom: GameRoom = {
-        ...state.room,
-        players: playersWithRoles,
-        phase: 'night',
-        nightSubPhase: hasCupid ? 'cupid' : 'seer',
-        round: 1,
-      };
-      
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      
-      // Update current player with their role
-      const updatedCurrentPlayer = playersWithRoles.find(p => p.id === state.currentPlayer?.id) ?? null;
-      
-      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
-      return saveAndReturn(newState);
-    }
-    
-    case 'CHANGE_PHASE': {
-      if (!state.room) return state;
-      const newRound = action.payload === 'night' ? state.room.round + 1 : state.room.round;
-      const updatedRoom = {
-        ...state.room,
-        phase: action.payload,
-        round: newRound,
-        votes: action.payload === 'voting' ? [] : state.room.votes,
-        players: state.room.players.map(p => ({ ...p, hasVoted: false, votedFor: undefined })),
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      const newState = { ...state, room: updatedRoom };
-      return saveAndReturn(newState);
-    }
-    
-    case 'SET_NIGHT_SUBPHASE': {
-      if (!state.room) return state;
-      const updatedRoom = { ...state.room, nightSubPhase: action.payload };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      const newState = { ...state, room: updatedRoom };
-      return saveAndReturn(newState);
-    }
-    
-    case 'SUBMIT_VOTE': {
-      if (!state.room || !state.currentPlayer) return state;
-      const updatedPlayers = state.room.players.map(p =>
-        p.id === state.currentPlayer?.id
-          ? { ...p, hasVoted: true, votedFor: action.payload.targetId }
-          : p
-      );
-      const updatedRoom = {
-        ...state.room,
-        players: updatedPlayers,
-        votes: [...state.room.votes, action.payload],
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      
-      const updatedCurrentPlayer = updatedPlayers.find(p => p.id === state.currentPlayer?.id) ?? null;
-      
-      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
-      return saveAndReturn(newState);
-    }
-    
-    case 'KILL_PLAYER': {
-      if (!state.room) return state;
-      const killedPlayer = state.room.players.find(p => p.id === action.payload);
-      
-      const playersToKill = [action.payload];
-      
-      // Check for lovers death
-      if (killedPlayer?.loverId) {
-        playersToKill.push(killedPlayer.loverId);
-      }
-      
-      const updatedPlayers = state.room.players.map(p =>
-        playersToKill.includes(p.id) ? { ...p, isAlive: false } : p
-      );
-      
-      const updatedRoom = {
-        ...state.room,
-        players: updatedPlayers,
-        lastKilledPlayer: action.payload,
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      
-      const updatedCurrentPlayer = updatedPlayers.find(p => p.id === state.currentPlayer?.id) ?? null;
-      
-      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
-      return saveAndReturn(newState);
-    }
-    
-    case 'END_GAME': {
-      if (!state.room) return state;
-      const updatedRoom = {
-        ...state.room,
-        phase: 'finished' as GamePhase,
-        winners: action.payload,
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      const newState = { ...state, room: updatedRoom };
-      return saveAndReturn(newState);
-    }
-    
-    case 'RESET_GAME': {
-      if (!state.room) return state;
-      const updatedRoom: GameRoom = {
-        ...state.room,
-        phase: 'waiting',
-        nightSubPhase: undefined,
-        round: 0,
-        votes: [],
-        nightKillTarget: undefined,
-        witchHealUsed: false,
-        witchKillUsed: false,
-        witchKillTarget: undefined,
-        cupidLinkedPlayers: undefined,
-        lastKilledPlayer: undefined,
-        winners: undefined,
-        players: state.room.players.map(p => ({
-          ...p,
-          role: undefined,
-          isAlive: true,
-          loverId: undefined,
-          hasVoted: false,
-          votedFor: undefined,
-        })),
-      };
-      roomsStorage.set(updatedRoom.code, updatedRoom);
-      
-      const updatedCurrentPlayer = updatedRoom.players.find(p => p.id === state.currentPlayer?.id) ?? null;
-      
-      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
-      return saveAndReturn(newState);
-    }
+    case 'UPDATE_ROOM':
+      return { ...state, room: action.payload };
     
     case 'LEAVE_ROOM':
-      saveCurrentGame(null, null);
+      clearPlayerSession();
       return { ...initialState };
     
     default:
@@ -325,133 +103,444 @@ function gameReducer(state: GameState, action: GameAction): GameState {
   }
 }
 
-// Initialize state from localStorage if available
-function getInitialState(): GameState {
-  const savedGame = loadCurrentGame();
-  if (savedGame) {
-    return {
-      room: savedGame.room,
-      currentPlayer: savedGame.player,
-      isLoading: false,
-      error: null,
-    };
-  }
-  return initialState;
-}
-
 export function GameProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(gameReducer, getInitialState());
+  const [state, dispatch] = useReducer(gameReducer, initialState);
 
-  const createRoom = useCallback((playerName: string) => {
-    const playerId = uuidv4();
-    const roomCode = generateRoomCode();
-    
-    const player: Player = {
-      id: playerId,
-      name: playerName,
-      isAlive: true,
-      isCreator: true,
-    };
-    
-    const room: GameRoom = {
-      id: uuidv4(),
-      code: roomCode,
-      creatorId: playerId,
-      players: [player],
-      configuration: {
-        werewolfCount: 2,
-        enabledRoles: ['werewolf', 'villager', 'seer'],
-        voteAssistance: true,
-        narratorEnabled: false,
-      },
-      phase: 'waiting',
-      round: 0,
-      votes: [],
-      witchHealUsed: false,
-      witchKillUsed: false,
-      createdAt: new Date(),
-    };
-    
-    dispatch({ type: 'CREATE_ROOM', payload: { room, player } });
+  // Restore player session on mount
+  useEffect(() => {
+    const session = loadPlayerFromSession();
+    if (session) {
+      const { playerId, roomCode } = session;
+      
+      // Set up listener for the room
+      const roomRef = ref(database, `rooms/${roomCode}`);
+      const unsubscribe = onValue(roomRef, (snapshot) => {
+        const roomData = snapshot.val();
+        if (roomData) {
+          // Convert players object to array
+          const playersArray = roomData.players 
+            ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
+                id,
+                name: data.name,
+                isCreator: data.isAdmin || false,
+                isAlive: data.isAlive !== undefined ? data.isAlive : true,
+                role: data.role,
+                hasVoted: data.hasVoted || false,
+                votedFor: data.votedFor,
+                loverId: data.loverId,
+              }))
+            : [];
+          
+          const room: GameRoom = {
+            id: roomData.id || roomCode,
+            code: roomData.roomCode || roomCode,
+            creatorId: roomData.adminId || roomData.creatorId,
+            players: playersArray,
+            configuration: roomData.settings || roomData.configuration || {
+              werewolfCount: 2,
+              enabledRoles: ['werewolf', 'villager', 'seer'],
+              voteAssistance: true,
+              narratorEnabled: false,
+            },
+            phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
+            nightSubPhase: roomData.nightSubPhase,
+            round: roomData.round || 0,
+            votes: roomData.votes || [],
+            witchHealUsed: roomData.witchHealUsed || false,
+            witchKillUsed: roomData.witchKillUsed || false,
+            witchKillTarget: roomData.witchKillTarget,
+            cupidLinkedPlayers: roomData.cupidLinkedPlayers,
+            nightKillTarget: roomData.nightKillTarget,
+            lastKilledPlayer: roomData.lastKilledPlayer,
+            winners: roomData.winners,
+            createdAt: roomData.createdAt ? new Date(roomData.createdAt) : new Date(),
+          };
+          
+          dispatch({ type: 'SET_ROOM', payload: room });
+          
+          // Find current player in the room
+          const currentPlayer = playersArray.find(p => p.id === playerId);
+          if (currentPlayer) {
+            dispatch({ type: 'SET_PLAYER', payload: currentPlayer });
+          }
+        } else {
+          // Room no longer exists
+          dispatch({ type: 'SET_ROOM', payload: null });
+          dispatch({ type: 'SET_PLAYER', payload: null });
+          clearPlayerSession();
+        }
+      });
+      
+      return () => unsubscribe();
+    }
   }, []);
 
-  const joinRoom = useCallback((code: string, playerName: string): boolean => {
-    const existingRoom = roomsStorage.get(code);
-    if (!existingRoom) {
-      dispatch({ type: 'SET_ERROR', payload: 'Room not found' });
+  const createRoom = useCallback(async (playerName: string) => {
+    try {
+      dispatch({ type: 'SET_LOADING', payload: true });
+      
+      // Generate unique player ID using Firebase push
+      const tempRef = ref(database, 'temp');
+      const playerPushRef = push(tempRef);
+      const playerId = playerPushRef.key!;
+      
+      // Generate unique room code
+      let roomCode = generateRoomCode();
+      let roomExists = true;
+      
+      // Check if room code already exists
+      while (roomExists) {
+        const roomRef = ref(database, `rooms/${roomCode}`);
+        const snapshot = await get(roomRef);
+        if (!snapshot.exists()) {
+          roomExists = false;
+        } else {
+          roomCode = generateRoomCode();
+        }
+      }
+      
+      const player = {
+        name: playerName,
+        isAdmin: true,
+        joinedAt: Date.now(),
+      };
+      
+      const roomData = {
+        roomCode,
+        status: 'lobby',
+        adminId: playerId,
+        createdAt: Date.now(),
+        players: {
+          [playerId]: player,
+        },
+        game: null,
+        settings: {
+          language: 'en',
+          werewolfCount: 2,
+          enabledRoles: ['werewolf', 'villager', 'seer'],
+          voteAssistance: true,
+          narratorEnabled: false,
+        },
+      };
+      
+      // Save room to Firebase
+      const roomRef = ref(database, `rooms/${roomCode}`);
+      await set(roomRef, roomData);
+      
+      // Save to session storage
+      savePlayerToSession(playerId, playerName, roomCode);
+      
+      dispatch({ type: 'SET_LOADING', payload: false });
+    } catch (error) {
+      console.error('Error creating room:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to create room' });
+      dispatch({ type: 'SET_LOADING', payload: false });
+    }
+  }, []);
+
+  const joinRoom = useCallback(async (code: string, playerName: string): Promise<boolean> => {
+    try {
+      dispatch({ type: 'SET_LOADING', payload: true });
+      
+      // Check if room exists
+      const roomRef = ref(database, `rooms/${code}`);
+      const snapshot = await get(roomRef);
+      
+      if (!snapshot.exists()) {
+        dispatch({ type: 'SET_ERROR', payload: 'Room not found' });
+        dispatch({ type: 'SET_LOADING', payload: false });
+        return false;
+      }
+      
+      const roomData = snapshot.val();
+      
+      if (roomData.status !== 'lobby') {
+        dispatch({ type: 'SET_ERROR', payload: 'Game already in progress' });
+        dispatch({ type: 'SET_LOADING', payload: false });
+        return false;
+      }
+      
+      // Generate unique player ID using Firebase push
+      const tempRef = ref(database, 'temp');
+      const playerPushRef = push(tempRef);
+      const playerId = playerPushRef.key!;
+      
+      // Add player to room
+      const playerRef = ref(database, `rooms/${code}/players/${playerId}`);
+      await set(playerRef, {
+        name: playerName,
+        isAdmin: false,
+        joinedAt: Date.now(),
+      });
+      
+      // Save to session storage
+      savePlayerToSession(playerId, playerName, code);
+      
+      dispatch({ type: 'SET_LOADING', payload: false });
+      return true;
+    } catch (error) {
+      console.error('Error joining room:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to join room' });
+      dispatch({ type: 'SET_LOADING', payload: false });
       return false;
     }
-    
-    if (existingRoom.phase !== 'waiting') {
-      dispatch({ type: 'SET_ERROR', payload: 'Game already in progress' });
-      return false;
+  }, []);
+
+  const getRoom = useCallback(async (code: string): Promise<GameRoom | null> => {
+    try {
+      const roomRef = ref(database, `rooms/${code}`);
+      const snapshot = await get(roomRef);
+      
+      if (!snapshot.exists()) {
+        return null;
+      }
+      
+      const roomData = snapshot.val();
+      
+      // Convert players object to array
+      const playersArray = roomData.players 
+        ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
+            id,
+            name: data.name,
+            isCreator: data.isAdmin || false,
+            isAlive: data.isAlive !== undefined ? data.isAlive : true,
+            role: data.role,
+            hasVoted: data.hasVoted || false,
+            votedFor: data.votedFor,
+            loverId: data.loverId,
+          }))
+        : [];
+      
+      return {
+        id: roomData.id || code,
+        code: roomData.roomCode || code,
+        creatorId: roomData.adminId || roomData.creatorId,
+        players: playersArray,
+        configuration: roomData.settings || {
+          werewolfCount: 2,
+          enabledRoles: ['werewolf', 'villager', 'seer'],
+          voteAssistance: true,
+          narratorEnabled: false,
+        },
+        phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
+        nightSubPhase: roomData.nightSubPhase,
+        round: roomData.round || 0,
+        votes: roomData.votes || [],
+        witchHealUsed: roomData.witchHealUsed || false,
+        witchKillUsed: roomData.witchKillUsed || false,
+        witchKillTarget: roomData.witchKillTarget,
+        cupidLinkedPlayers: roomData.cupidLinkedPlayers,
+        nightKillTarget: roomData.nightKillTarget,
+        lastKilledPlayer: roomData.lastKilledPlayer,
+        winners: roomData.winners,
+        createdAt: roomData.createdAt ? new Date(roomData.createdAt) : new Date(),
+      };
+    } catch (error) {
+      console.error('Error getting room:', error);
+      return null;
     }
+  }, []);
+
+  const updateConfiguration = useCallback(async (config: Partial<GameConfiguration>) => {
+    if (!state.room) return;
     
-    const playerId = uuidv4();
-    const player: Player = {
-      id: playerId,
-      name: playerName,
-      isAlive: true,
-      isCreator: false,
-    };
+    try {
+      const roomRef = ref(database, `rooms/${state.room.code}/settings`);
+      await update(roomRef, {
+        werewolfCount: config.werewolfCount,
+        enabledRoles: config.enabledRoles,
+        voteAssistance: config.voteAssistance,
+        narratorEnabled: config.narratorEnabled,
+      });
+    } catch (error) {
+      console.error('Error updating configuration:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to update configuration' });
+    }
+  }, [state.room]);
+
+  const startGame = useCallback(async () => {
+    if (!state.room) return;
     
-    const updatedRoom = {
-      ...existingRoom,
-      players: [...existingRoom.players, player],
-    };
+    try {
+      const playerIds = state.room.players.map(p => p.id);
+      const roleAssignments = assignRoles(playerIds, {
+        werewolfCount: state.room.configuration.werewolfCount,
+        enabledRoles: state.room.configuration.enabledRoles,
+      });
+      
+      // Update each player with their role
+      const updates: Record<string, unknown> = {};
+      state.room.players.forEach(p => {
+        const role = roleAssignments.get(p.id);
+        updates[`rooms/${state.room!.code}/players/${p.id}/role`] = role;
+        updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
+        updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+      });
+      
+      const hasCupid = state.room.configuration.enabledRoles.includes('cupid');
+      
+      updates[`rooms/${state.room.code}/status`] = 'playing';
+      updates[`rooms/${state.room.code}/phase`] = 'night';
+      updates[`rooms/${state.room.code}/nightSubPhase`] = hasCupid ? 'cupid' : 'seer';
+      updates[`rooms/${state.room.code}/round`] = 1;
+      
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error starting game:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to start game' });
+    }
+  }, [state.room]);
+
+  const changePhase = useCallback(async (phase: GamePhase) => {
+    if (!state.room) return;
     
-    dispatch({ type: 'JOIN_ROOM', payload: { room: updatedRoom, player } });
-    return true;
-  }, []);
+    try {
+      const updates: Record<string, unknown> = {};
+      const newRound = phase === 'night' ? state.room.round + 1 : state.room.round;
+      const roomCode = state.room.code;
+      
+      updates[`rooms/${roomCode}/phase`] = phase;
+      updates[`rooms/${roomCode}/round`] = newRound;
+      
+      if (phase === 'voting') {
+        updates[`rooms/${roomCode}/votes`] = [];
+        state.room.players.forEach(p => {
+          updates[`rooms/${roomCode}/players/${p.id}/hasVoted`] = false;
+          updates[`rooms/${roomCode}/players/${p.id}/votedFor`] = null;
+        });
+      }
+      
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error changing phase:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to change phase' });
+    }
+  }, [state.room]);
 
-  const updateConfiguration = useCallback((config: Partial<GameConfiguration>) => {
-    dispatch({ type: 'UPDATE_CONFIGURATION', payload: config });
-  }, []);
+  const setNightSubPhase = useCallback(async (subPhase: NightSubPhase) => {
+    if (!state.room) return;
+    
+    try {
+      const roomRef = ref(database, `rooms/${state.room.code}/nightSubPhase`);
+      await set(roomRef, subPhase);
+    } catch (error) {
+      console.error('Error setting night subphase:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to set night subphase' });
+    }
+  }, [state.room]);
 
-  const startGame = useCallback(() => {
-    dispatch({ type: 'START_GAME' });
-  }, []);
-
-  const changePhase = useCallback((phase: GamePhase) => {
-    dispatch({ type: 'CHANGE_PHASE', payload: phase });
-  }, []);
-
-  const setNightSubPhase = useCallback((subPhase: NightSubPhase) => {
-    dispatch({ type: 'SET_NIGHT_SUBPHASE', payload: subPhase });
-  }, []);
-
-  const submitVote = useCallback((targetId: string) => {
+  const submitVote = useCallback(async (targetId: string) => {
     if (!state.currentPlayer || !state.room) return;
     
-    const vote: Vote = {
-      voterId: state.currentPlayer.id,
-      targetId,
-      phase: state.room.phase === 'voting' ? 'day' : 'night',
-      round: state.room.round,
-    };
-    
-    dispatch({ type: 'SUBMIT_VOTE', payload: vote });
+    try {
+      const vote: Vote = {
+        voterId: state.currentPlayer.id,
+        targetId,
+        phase: state.room.phase === 'voting' ? 'day' : 'night',
+        round: state.room.round,
+      };
+      
+      const updates: Record<string, unknown> = {};
+      updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/hasVoted`] = true;
+      updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/votedFor`] = targetId;
+      
+      // Use push to generate a unique key for the vote to avoid race conditions
+      const votesRef = ref(database, `rooms/${state.room.code}/votes`);
+      const newVoteRef = push(votesRef);
+      updates[`rooms/${state.room.code}/votes/${newVoteRef.key}`] = vote;
+      
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error submitting vote:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to submit vote' });
+    }
   }, [state.currentPlayer, state.room]);
 
-  const killPlayer = useCallback((playerId: string) => {
-    dispatch({ type: 'KILL_PLAYER', payload: playerId });
-  }, []);
+  const killPlayer = useCallback(async (playerId: string) => {
+    if (!state.room) return;
+    
+    try {
+      const killedPlayer = state.room.players.find(p => p.id === playerId);
+      const playersToKill = [playerId];
+      
+      if (killedPlayer?.loverId) {
+        playersToKill.push(killedPlayer.loverId);
+      }
+      
+      const updates: Record<string, unknown> = {};
+      playersToKill.forEach(pid => {
+        updates[`rooms/${state.room!.code}/players/${pid}/isAlive`] = false;
+      });
+      updates[`rooms/${state.room.code}/lastKilledPlayer`] = playerId;
+      
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error killing player:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to kill player' });
+    }
+  }, [state.room]);
 
-  const endGame = useCallback((winner: 'werewolves' | 'villagers' | 'lovers') => {
-    dispatch({ type: 'END_GAME', payload: winner });
-  }, []);
+  const endGame = useCallback(async (winner: 'werewolves' | 'villagers' | 'lovers') => {
+    if (!state.room) return;
+    
+    try {
+      const updates: Record<string, unknown> = {};
+      updates[`rooms/${state.room.code}/phase`] = 'finished';
+      updates[`rooms/${state.room.code}/winners`] = winner;
+      
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error ending game:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to end game' });
+    }
+  }, [state.room]);
 
-  const resetGame = useCallback(() => {
-    dispatch({ type: 'RESET_GAME' });
-  }, []);
+  const resetGame = useCallback(async () => {
+    if (!state.room) return;
+    
+    try {
+      const updates: Record<string, unknown> = {};
+      updates[`rooms/${state.room.code}/status`] = 'lobby';
+      updates[`rooms/${state.room.code}/phase`] = 'waiting';
+      updates[`rooms/${state.room.code}/nightSubPhase`] = null;
+      updates[`rooms/${state.room.code}/round`] = 0;
+      updates[`rooms/${state.room.code}/votes`] = [];
+      updates[`rooms/${state.room.code}/nightKillTarget`] = null;
+      updates[`rooms/${state.room.code}/witchHealUsed`] = false;
+      updates[`rooms/${state.room.code}/witchKillUsed`] = false;
+      updates[`rooms/${state.room.code}/witchKillTarget`] = null;
+      updates[`rooms/${state.room.code}/cupidLinkedPlayers`] = null;
+      updates[`rooms/${state.room.code}/lastKilledPlayer`] = null;
+      updates[`rooms/${state.room.code}/winners`] = null;
+      
+      state.room.players.forEach(p => {
+        updates[`rooms/${state.room!.code}/players/${p.id}/role`] = null;
+        updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
+        updates[`rooms/${state.room!.code}/players/${p.id}/loverId`] = null;
+        updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+        updates[`rooms/${state.room!.code}/players/${p.id}/votedFor`] = null;
+      });
+      
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error resetting game:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to reset game' });
+    }
+  }, [state.room]);
 
-  const leaveRoom = useCallback(() => {
-    dispatch({ type: 'LEAVE_ROOM' });
-  }, []);
-
-  const getRoom = useCallback((code: string) => {
-    return roomsStorage.get(code);
-  }, []);
+  const leaveRoom = useCallback(async () => {
+    if (!state.room || !state.currentPlayer) return;
+    
+    try {
+      const playerRef = ref(database, `rooms/${state.room.code}/players/${state.currentPlayer.id}`);
+      await remove(playerRef);
+      
+      dispatch({ type: 'LEAVE_ROOM' });
+    } catch (error) {
+      console.error('Error leaving room:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to leave room' });
+    }
+  }, [state.room, state.currentPlayer]);
 
   const isCreator = state.currentPlayer?.isCreator ?? false;
 
@@ -459,6 +548,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     ...state,
     createRoom,
     joinRoom,
+    getRoom,
     updateConfiguration,
     startGame,
     changePhase,
@@ -468,7 +558,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
     endGame,
     resetGame,
     leaveRoom,
-    getRoom,
     isCreator,
   };
 

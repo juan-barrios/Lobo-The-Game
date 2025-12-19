@@ -9,18 +9,18 @@ interface GameState {
 }
 
 export interface GameContextType extends GameState {
-  createRoom: (playerName: string) => void;
-  joinRoom: (code: string, playerName: string) => boolean;
-  updateConfiguration: (config: Partial<GameConfiguration>) => void;
-  startGame: () => void;
-  changePhase: (phase: GamePhase) => void;
-  setNightSubPhase: (subPhase: NightSubPhase) => void;
-  submitVote: (targetId: string) => void;
-  killPlayer: (playerId: string) => void;
-  endGame: (winner: 'werewolves' | 'villagers' | 'lovers') => void;
-  resetGame: () => void;
-  leaveRoom: () => void;
-  getRoom: (code: string) => GameRoom | undefined;
+  createRoom: (playerName: string) => Promise<void>;
+  joinRoom: (code: string, playerName: string) => Promise<boolean>;
+  updateConfiguration: (config: Partial<GameConfiguration>) => Promise<void>;
+  startGame: () => Promise<void>;
+  changePhase: (phase: GamePhase) => Promise<void>;
+  setNightSubPhase: (subPhase: NightSubPhase) => Promise<void>;
+  submitVote: (targetId: string) => Promise<void>;
+  killPlayer: (playerId: string) => Promise<void>;
+  endGame: (winner: 'werewolves' | 'villagers' | 'lovers') => Promise<void>;
+  resetGame: () => Promise<void>;
+  leaveRoom: () => Promise<void>;
+  getRoom: (code: string) => Promise<GameRoom | null>;
   isCreator: boolean;
 }
 
