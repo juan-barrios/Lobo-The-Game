@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { getRole } from '../utils/roles';
@@ -18,6 +18,7 @@ export default function GameRoom() {
     killPlayer,
     endGame,
   } = useGame();
+  const hasAnnouncedRole = useRef(false);
   const [showRoleInfo, setShowRoleInfo] = useState(false);
   const [showPlayerList, setShowPlayerList] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
@@ -45,16 +46,27 @@ export default function GameRoom() {
 
   // Narrator announcements
   useEffect(() => {
-    if (!room || !room.configuration.narratorEnabled) return;
+    if (!room || !room.configuration.narratorEnabled || !currentPlayer) return;
 
-    if (room.phase === 'night') {
-      narrator.announce('night_falls');
-    } else if (room.phase === 'day') {
-      narrator.announce('village_wakes');
-    } else if (room.phase === 'voting') {
-      narrator.announce('voting_starts');
-    }
-  }, [room]);
+    const announceWithRole = async () => {
+      // Announce player's role before first night (round 1)
+      if (room.phase === 'night' && room.round === 1 && !hasAnnouncedRole.current && currentPlayer.role) {
+        hasAnnouncedRole.current = true;
+        const role = getRole(currentPlayer.role);
+        await narrator.announcePlayerRole(currentPlayer.name, role.name);
+      }
+      
+      if (room.phase === 'night') {
+        narrator.announce('night_falls');
+      } else if (room.phase === 'day') {
+        narrator.announce('village_wakes');
+      } else if (room.phase === 'voting') {
+        narrator.announce('voting_starts');
+      }
+    };
+
+    announceWithRole();
+  }, [room, currentPlayer]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -67,6 +79,11 @@ export default function GameRoom() {
   const isVoting = room.phase === 'voting';
   const alivePlayers = room.players.filter(p => p.isAlive);
   const deadPlayers = room.players.filter(p => !p.isAlive);
+  
+  // When narrator is OFF and user is admin, they act as moderator (can see all roles but cannot participate)
+  const isModeratorMode = isCreator && !room.configuration.narratorEnabled;
+  // When narrator is ON, admin can only see their own role like other players
+  const canSeeOtherRoles = isModeratorMode;
 
   const handlePhaseChange = () => {
     if (room.phase === 'night') {
@@ -160,7 +177,13 @@ export default function GameRoom() {
 
       {isNight && (
         <div className="night-content">
-          {isWerewolf ? (
+          {isModeratorMode ? (
+            <div className="moderator-message">
+              <span className="moderator-icon">👁️</span>
+              <p>You are observing as moderator</p>
+              <p className="hint">Wait for the night to pass.</p>
+            </div>
+          ) : isWerewolf ? (
             <div className="werewolf-action">
               <h3>🐺 Werewolf Action</h3>
               <p>Choose a villager to eliminate:</p>
@@ -209,7 +232,7 @@ export default function GameRoom() {
         </div>
       )}
 
-      {isVoting && currentPlayer.isAlive && (
+      {isVoting && currentPlayer.isAlive && !isModeratorMode && (
         <div className="voting-content">
           <h3>🗳️ Vote to Exile</h3>
           <p>Choose who you think is a werewolf:</p>
@@ -233,6 +256,19 @@ export default function GameRoom() {
           <div className="vote-progress">
             <p>
               Votes: {room.votes.length} / {alivePlayers.length}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isVoting && isModeratorMode && (
+        <div className="moderator-message">
+          <span className="moderator-icon">👁️</span>
+          <p>You are observing as moderator</p>
+          <p className="hint">You cannot participate in voting.</p>
+          <div className="vote-progress">
+            <p>
+              Votes: {room.votes.length} / {alivePlayers.filter(p => !p.isCreator).length}
             </p>
           </div>
         </div>
@@ -364,12 +400,14 @@ export default function GameRoom() {
 
   function renderPlayerItem(player: Player) {
     const role = player.role ? getRole(player.role) : null;
+    // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role
+    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id;
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
         <span className="player-info">
-          {role?.emoji} {player.name}
+          {showRole ? role?.emoji : '❓'} {player.name}
         </span>
-        <span className="player-role">{role?.name ?? 'Unknown'}</span>
+        <span className="player-role">{showRole ? (role?.name ?? 'Unknown') : 'Hidden'}</span>
         {!player.isAlive && (
           <button
             className="btn-revive"

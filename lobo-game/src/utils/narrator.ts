@@ -132,6 +132,10 @@ class NarratorService {
     await this.speak(`${playerName} received ${voteCount} votes.`);
   }
 
+  async announcePlayerRole(playerName: string, roleName: string): Promise<void> {
+    await this.speak(`${playerName}, your role is: ${roleName}.`);
+  }
+
   async announceCustom(text: string): Promise<void> {
     await this.speak(text);
   }

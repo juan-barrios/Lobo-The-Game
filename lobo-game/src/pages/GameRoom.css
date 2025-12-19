@@ -225,20 +225,23 @@
 }
 
 .sleep-message,
-.dead-message {
+.dead-message,
+.moderator-message {
   text-align: center;
   padding: 40px 20px;
 }
 
 .sleep-icon,
-.dead-icon {
+.dead-icon,
+.moderator-icon {
   font-size: 64px;
   display: block;
   margin-bottom: 15px;
 }
 
 .sleep-message p,
-.dead-message p {
+.dead-message p,
+.moderator-message p {
   color: rgba(255, 255, 255, 0.8);
   font-size: 18px;
   margin: 0;

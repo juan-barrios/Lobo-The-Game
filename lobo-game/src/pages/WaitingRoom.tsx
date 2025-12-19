@@ -13,12 +13,22 @@ export default function WaitingRoom() {
   const [showConfig, setShowConfig] = useState(false);
   const [showRolesInfo, setShowRolesInfo] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [hasCheckedSession, setHasCheckedSession] = useState(false);
+
+  // Give time for Firebase listener to populate room data from session
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setHasCheckedSession(true);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    if (!room) {
+    // Only redirect if we've checked session and still no room
+    if (hasCheckedSession && !room) {
       navigate('/');
     }
-  }, [room, navigate]);
+  }, [room, navigate, hasCheckedSession]);
 
   useEffect(() => {
     if (room?.phase === 'night' || room?.phase === 'day') {
