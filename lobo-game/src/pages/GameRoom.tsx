@@ -99,6 +99,16 @@ export default function GameRoom() {
   // When narrator is ON, admin can only see their own role like other players
   const canSeeOtherRoles = isModeratorMode;
 
+  // Helper to check if a player is the moderator
+  const isModerator = (p: Player) => p.isCreator && !p.isAlive && !p.role && !room.configuration.narratorEnabled;
+  // Helper to check if a player has a role (is actively playing)
+  const hasRole = (p: Player) => p.role !== null;
+  
+  // Separate moderator from playing players
+  const moderatorPlayer = room.players.find(isModerator);
+  const playingAlivePlayers = alivePlayers.filter(hasRole);
+  const playingDeadPlayers = deadPlayers.filter(hasRole);
+
   const handlePhaseChange = () => {
     if (room.phase === 'night') {
       // Process night kills if any
@@ -398,18 +408,18 @@ export default function GameRoom() {
               <button onClick={() => setShowPlayerList(false)}>✕</button>
             </div>
             <div className="modal-content">
-              {isModeratorMode && (
+              {isModeratorMode && moderatorPlayer && (
                 <>
                   <h4>👁️ Moderator</h4>
-                  {room.players.filter(p => p.isCreator && !p.isAlive && !p.role).map(renderPlayerItem)}
+                  {renderPlayerItem(moderatorPlayer)}
                 </>
               )}
-              <h4>🟢 Alive ({alivePlayers.filter(p => p.role !== null).length})</h4>
+              <h4>🟢 Alive ({playingAlivePlayers.length})</h4>
               {alivePlayers.map(renderPlayerItem)}
-              {deadPlayers.filter(p => p.role !== null).length > 0 && (
+              {playingDeadPlayers.length > 0 && (
                 <>
-                  <h4>💀 Eliminated ({deadPlayers.filter(p => p.role !== null).length})</h4>
-                  {deadPlayers.filter(p => p.role !== null).map(renderPlayerItem)}
+                  <h4>💀 Eliminated ({playingDeadPlayers.length})</h4>
+                  {deadPlayers.filter(hasRole).map(renderPlayerItem)}
                 </>
               )}
             </div>
@@ -437,20 +447,20 @@ export default function GameRoom() {
 
   function renderPlayerItem(player: Player) {
     const role = player.role ? getRole(player.role) : null;
-    // Check if this player is the moderator (admin with no role when narrator OFF)
-    const isModerator = player.isCreator && !player.role && room && !room.configuration.narratorEnabled;
+    // Check if this player is the moderator
+    const isPlayerModerator = isModerator(player);
     // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role
     const showRole = canSeeOtherRoles || player.id === currentPlayer?.id;
     
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
         <span className="player-info">
-          {isModerator ? '👁️' : showRole ? role?.emoji : '❓'} {player.name}
+          {isPlayerModerator ? '👁️' : showRole ? role?.emoji : '❓'} {player.name}
         </span>
         <span className="player-role">
-          {isModerator ? 'Moderator' : showRole ? (role?.name ?? 'Unknown') : 'Hidden'}
+          {isPlayerModerator ? 'Moderator' : showRole ? (role?.name ?? 'Unknown') : 'Hidden'}
         </span>
-        {!player.isAlive && !isModerator && (
+        {!player.isAlive && !isPlayerModerator && (
           <button
             className="btn-revive"
             onClick={() => {

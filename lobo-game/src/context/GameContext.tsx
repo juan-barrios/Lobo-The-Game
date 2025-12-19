@@ -408,10 +408,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
           updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = false; // Not participating
           updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
         } else {
-          // Should not happen, but set to null as fallback
-          updates[`rooms/${state.room!.code}/players/${p.id}/role`] = null;
-          updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
-          updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+          // This should never happen - log error
+          console.error(`Player ${p.id} (${p.name}) was not assigned a role when they should have been`);
         }
       });
       
