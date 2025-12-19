@@ -1,0 +1,96 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useGame } from '../hooks/useGame';
+import './LandingPage.css';
+
+export default function LandingPage() {
+  const [playerName, setPlayerName] = useState('');
+  const [roomCode, setRoomCode] = useState('');
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
+  const { createRoom, joinRoom } = useGame();
+
+  const handleCreateRoom = () => {
+    if (!playerName.trim()) {
+      setError('Please enter your name');
+      return;
+    }
+    createRoom(playerName.trim());
+    navigate('/waiting-room');
+  };
+
+  const handleJoinRoom = () => {
+    if (!playerName.trim()) {
+      setError('Please enter your name');
+      return;
+    }
+    if (!roomCode.trim() || roomCode.length !== 4) {
+      setError('Please enter a valid 4-digit code');
+      return;
+    }
+    const success = joinRoom(roomCode.trim(), playerName.trim());
+    if (success) {
+      navigate('/waiting-room');
+    } else {
+      setError('Room not found or game already started');
+    }
+  };
+
+  const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value.replace(/\D/g, '').slice(0, 4);
+    setRoomCode(value);
+    setError('');
+  };
+
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPlayerName(e.target.value);
+    setError('');
+  };
+
+  return (
+    <div className="landing-container">
+      <div className="landing-card">
+        <div className="landing-header">
+          <span className="logo-icon">🐺</span>
+          <h1 className="logo-text">Lobo</h1>
+        </div>
+        <p className="tagline">Los Hombres Lobo de Castronegro</p>
+
+        {error && <div className="error-message">{error}</div>}
+
+        <div className="form-section">
+          <label className="input-label">Your Name</label>
+          <input
+            type="text"
+            className="input-field"
+            placeholder="Enter your name..."
+            value={playerName}
+            onChange={handleNameChange}
+            maxLength={20}
+          />
+        </div>
+
+        <button className="btn-primary" onClick={handleCreateRoom}>
+          Create Room
+        </button>
+
+        <div className="divider">
+          <span>OR</span>
+        </div>
+
+        <input
+          type="text"
+          className="input-field code-input"
+          placeholder="Enter 4-digit code"
+          value={roomCode}
+          onChange={handleCodeChange}
+          maxLength={4}
+        />
+
+        <button className="btn-secondary" onClick={handleJoinRoom}>
+          Join Room
+        </button>
+      </div>
+    </div>
+  );
+}
