@@ -55,7 +55,7 @@ export default function WaitingRoom() {
     return null;
   }
 
-  const roomUrl = `${window.location.origin}/room/${room.code}`;
+  const roomUrl = `${window.location.origin}/join/${room.code}`;
   const currentConfig: GameConfiguration = configDraft ?? room.configuration;
   const maxWerewolves = Math.max(1, Math.floor(room.players.length / 3));
 
@@ -99,40 +99,40 @@ export default function WaitingRoom() {
   };
 
   const handleWerewolfChange = (delta: number) => {
-    if (!room) return;
+    if (!room || !configDraft) return;
     setConfigDraft(prev => {
-      const baseConfig = prev ?? room.configuration;
+      if (!prev) return prev;
       const nextCount = Math.min(
         maxWerewolves,
-        Math.max(1, baseConfig.werewolfCount + delta)
+        Math.max(1, prev.werewolfCount + delta)
       );
-      return { ...baseConfig, werewolfCount: nextCount };
+      return { ...prev, werewolfCount: nextCount };
     });
   };
 
   const toggleRole = (roleId: RoleType) => {
-    if (!room) return;
+    if (!room || !configDraft) return;
     setConfigDraft(prev => {
-      const baseConfig = prev ?? room.configuration;
-      const currentRoles = baseConfig.enabledRoles;
+      if (!prev) return prev;
+      const currentRoles = prev.enabledRoles;
       const nextRoles = currentRoles.includes(roleId)
         ? currentRoles.filter(r => r !== roleId)
         : [...currentRoles, roleId];
-      return { ...baseConfig, enabledRoles: nextRoles };
+      return { ...prev, enabledRoles: nextRoles };
     });
   };
 
   const toggleBooleanConfig = (key: 'voteAssistance' | 'narratorEnabled') => {
-    if (!room) return;
+    if (!room || !configDraft) return;
     setConfigDraft(prev => {
-      const baseConfig = prev ?? room.configuration;
-      return { ...baseConfig, [key]: !baseConfig[key] };
+      if (!prev) return prev;
+      return { ...prev, [key]: !prev[key] };
     });
   };
 
   const handleSaveConfiguration = () => {
-    if (!room) return;
-    updateConfiguration(configDraft ?? room.configuration);
+    if (!room || !configDraft) return;
+    updateConfiguration(configDraft);
     setShowConfig(false);
   };
 
