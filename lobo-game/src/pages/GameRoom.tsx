@@ -1,0 +1,376 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useGame } from '../hooks/useGame';
+import { getRole } from '../utils/roles';
+import { narrator } from '../utils/narrator';
+import type { Player } from '../types/game';
+import './GameRoom.css';
+
+export default function GameRoom() {
+  const navigate = useNavigate();
+  const {
+    room,
+    currentPlayer,
+    isCreator,
+    changePhase,
+    submitVote,
+    killPlayer,
+    endGame,
+  } = useGame();
+  const [showRoleInfo, setShowRoleInfo] = useState(false);
+  const [showPlayerList, setShowPlayerList] = useState(false);
+  const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!room || !currentPlayer) {
+      navigate('/');
+    }
+  }, [room, currentPlayer, navigate]);
+
+  useEffect(() => {
+    if (room?.phase === 'finished') {
+      navigate('/game-over');
+    }
+  }, [room?.phase, navigate]);
+
+  useEffect(() => {
+    if (room?.configuration.narratorEnabled) {
+      narrator.enable();
+    } else {
+      narrator.disable();
+    }
+  }, [room?.configuration.narratorEnabled]);
+
+  // Narrator announcements
+  useEffect(() => {
+    if (!room || !room.configuration.narratorEnabled) return;
+
+    if (room.phase === 'night') {
+      narrator.announce('night_falls');
+    } else if (room.phase === 'day') {
+      narrator.announce('village_wakes');
+    } else if (room.phase === 'voting') {
+      narrator.announce('voting_starts');
+    }
+  }, [room]);
+
+  if (!room || !currentPlayer) {
+    return null;
+  }
+
+  const playerRole = currentPlayer.role ? getRole(currentPlayer.role) : null;
+  const isWerewolf = currentPlayer.role === 'werewolf';
+  const isNight = room.phase === 'night';
+  const isDay = room.phase === 'day';
+  const isVoting = room.phase === 'voting';
+  const alivePlayers = room.players.filter(p => p.isAlive);
+  const deadPlayers = room.players.filter(p => !p.isAlive);
+
+  const handlePhaseChange = () => {
+    if (room.phase === 'night') {
+      // Process night kills if any
+      if (room.nightKillTarget) {
+        killPlayer(room.nightKillTarget);
+        if (room.configuration.narratorEnabled) {
+          const victim = room.players.find(p => p.id === room.nightKillTarget);
+          if (victim) {
+            narrator.announcePlayerDeath(victim.name);
+          }
+        }
+      }
+      changePhase('day');
+    } else if (room.phase === 'day') {
+      changePhase('voting');
+    } else if (room.phase === 'voting') {
+      // Count votes and exile player
+      const voteCount = new Map<string, number>();
+      room.votes.forEach(vote => {
+        voteCount.set(vote.targetId, (voteCount.get(vote.targetId) ?? 0) + 1);
+      });
+
+      let maxVotes = 0;
+      let exiledPlayerId: string | null = null;
+      voteCount.forEach((count, playerId) => {
+        if (count > maxVotes) {
+          maxVotes = count;
+          exiledPlayerId = playerId;
+        }
+      });
+
+      if (exiledPlayerId) {
+        killPlayer(exiledPlayerId);
+        if (room.configuration.narratorEnabled) {
+          const exiled = room.players.find(p => p.id === exiledPlayerId);
+          if (exiled) {
+            narrator.announcePlayerExile(exiled.name);
+          }
+        }
+      }
+
+      // Check win conditions
+      const remainingWolves = room.players.filter(
+        p => p.isAlive && p.role === 'werewolf' && p.id !== exiledPlayerId
+      ).length;
+      const remainingVillagers = room.players.filter(
+        p => p.isAlive && p.role !== 'werewolf' && p.id !== exiledPlayerId
+      ).length;
+
+      if (remainingWolves === 0) {
+        endGame('villagers');
+      } else if (remainingWolves >= remainingVillagers) {
+        endGame('werewolves');
+      } else {
+        changePhase('night');
+      }
+    }
+  };
+
+  const handleVote = (targetId: string) => {
+    if (!currentPlayer.hasVoted && currentPlayer.isAlive) {
+      submitVote(targetId);
+      setSelectedTarget(targetId);
+    }
+  };
+
+  const handleNightAction = (targetId: string) => {
+    if (isWerewolf && isNight) {
+      submitVote(targetId);
+      setSelectedTarget(targetId);
+    }
+  };
+
+  const getPhaseDisplay = () => {
+    if (isNight) return { icon: '🌙', text: 'Night Phase', class: 'night' };
+    if (isDay) return { icon: '☀️', text: 'Day Phase', class: 'day' };
+    if (isVoting) return { icon: '🗳️', text: 'Voting Phase', class: 'voting' };
+    return { icon: '⏳', text: 'Waiting...', class: '' };
+  };
+
+  const phaseDisplay = getPhaseDisplay();
+
+  const renderVoteAssistanceMode = () => (
+    <>
+      <div className={`phase-indicator ${phaseDisplay.class}`}>
+        <span className="phase-icon">{phaseDisplay.icon}</span>
+        <span className="phase-text">{phaseDisplay.text}</span>
+        <span className="round-text">Round {room.round}</span>
+      </div>
+
+      {isNight && (
+        <div className="night-content">
+          {isWerewolf ? (
+            <div className="werewolf-action">
+              <h3>🐺 Werewolf Action</h3>
+              <p>Choose a villager to eliminate:</p>
+              <div className="target-list">
+                {alivePlayers
+                  .filter(p => p.role !== 'werewolf')
+                  .map(player => (
+                    <button
+                      key={player.id}
+                      className={`target-btn ${selectedTarget === player.id ? 'selected' : ''}`}
+                      onClick={() => handleNightAction(player.id)}
+                      disabled={currentPlayer.hasVoted}
+                    >
+                      👤 {player.name}
+                    </button>
+                  ))}
+              </div>
+              {currentPlayer.hasVoted && (
+                <p className="vote-submitted">✓ Vote submitted</p>
+              )}
+            </div>
+          ) : (
+            <div className="sleep-message">
+              <span className="sleep-icon">😴</span>
+              <p>The village is asleep...</p>
+              <p className="hint">Wait for the night to pass.</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {isDay && (
+        <div className="day-content">
+          <div className="discussion-section">
+            <h3>💬 Discussion Time</h3>
+            <p>Discuss with other players to find the werewolves!</p>
+            {room.lastKilledPlayer && (
+              <div className="death-announcement">
+                <span>💀</span>
+                <p>
+                  {room.players.find(p => p.id === room.lastKilledPlayer)?.name} was killed last night!
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {isVoting && currentPlayer.isAlive && (
+        <div className="voting-content">
+          <h3>🗳️ Vote to Exile</h3>
+          <p>Choose who you think is a werewolf:</p>
+          <div className="vote-list">
+            {alivePlayers
+              .filter(p => p.id !== currentPlayer.id)
+              .map(player => (
+                <button
+                  key={player.id}
+                  className={`vote-btn ${selectedTarget === player.id ? 'selected' : ''}`}
+                  onClick={() => handleVote(player.id)}
+                  disabled={currentPlayer.hasVoted}
+                >
+                  👤 {player.name}
+                </button>
+              ))}
+          </div>
+          {currentPlayer.hasVoted && (
+            <p className="vote-submitted">✓ Your vote has been submitted</p>
+          )}
+          <div className="vote-progress">
+            <p>
+              Votes: {room.votes.length} / {alivePlayers.length}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!currentPlayer.isAlive && (
+        <div className="dead-message">
+          <span className="dead-icon">👻</span>
+          <p>You have been eliminated</p>
+          <p className="hint">Watch the rest of the game unfold...</p>
+        </div>
+      )}
+
+      {isCreator && (
+        <div className="creator-controls">
+          <button className="btn-phase" onClick={handlePhaseChange}>
+            {isNight && '☀️ Advance to Day'}
+            {isDay && '🗳️ Start Voting'}
+            {isVoting && '🌙 End Day'}
+          </button>
+          <button
+            className="btn-player-list"
+            onClick={() => setShowPlayerList(!showPlayerList)}
+          >
+            📋 Player List
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  const renderNoVoteAssistanceMode = () => (
+    <>
+      <div className="simple-mode">
+        <div className="game-info-banner">
+          <h2>🎮 Game in Progress</h2>
+          <p>Use the narrator and your game cards to play!</p>
+        </div>
+
+        {isCreator && (
+          <div className="creator-panel">
+            <h3>👑 Host Controls</h3>
+            <button
+              className="btn-player-list full"
+              onClick={() => setShowPlayerList(!showPlayerList)}
+            >
+              📋 View All Players & Roles
+            </button>
+            <button
+              className="btn-end-game"
+              onClick={() => {
+                if (confirm('End the game and return to waiting room?')) {
+                  endGame('villagers');
+                }
+              }}
+            >
+              🏁 End Game
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div className={`game-container ${phaseDisplay.class}`}>
+      <div className="game-card">
+        <div className="game-header">
+          <div className="room-info">
+            <span className="room-code-small">Room: {room.code}</span>
+          </div>
+          <button
+            className="btn-role-info"
+            onClick={() => setShowRoleInfo(!showRoleInfo)}
+          >
+            {showRoleInfo ? '✕ Hide Role' : '📜 Show Role'}
+          </button>
+        </div>
+
+        {showRoleInfo && playerRole && (
+          <div className="role-card">
+            <div className="role-header">
+              <span className="role-emoji-large">{playerRole.emoji}</span>
+              <div>
+                <h3>{playerRole.name}</h3>
+                <span className={`team-badge ${playerRole.team}`}>
+                  {playerRole.team === 'werewolves' ? '🐺 Werewolf Team' : '👱 Village Team'}
+                </span>
+              </div>
+            </div>
+            <p className="role-desc">{playerRole.description}</p>
+          </div>
+        )}
+
+        {room.configuration.voteAssistance
+          ? renderVoteAssistanceMode()
+          : renderNoVoteAssistanceMode()}
+
+        {showPlayerList && isCreator && (
+          <div className="player-list-modal">
+            <div className="modal-header">
+              <h3>All Players</h3>
+              <button onClick={() => setShowPlayerList(false)}>✕</button>
+            </div>
+            <div className="modal-content">
+              <h4>🟢 Alive ({alivePlayers.length})</h4>
+              {alivePlayers.map(renderPlayerItem)}
+              {deadPlayers.length > 0 && (
+                <>
+                  <h4>💀 Eliminated ({deadPlayers.length})</h4>
+                  {deadPlayers.map(renderPlayerItem)}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  function renderPlayerItem(player: Player) {
+    const role = player.role ? getRole(player.role) : null;
+    return (
+      <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
+        <span className="player-info">
+          {role?.emoji} {player.name}
+        </span>
+        <span className="player-role">{role?.name ?? 'Unknown'}</span>
+        {!player.isAlive && (
+          <button
+            className="btn-revive"
+            onClick={() => {
+              // This would typically be handled differently
+              // For now, it's just a placeholder
+            }}
+          >
+            (Dead)
+          </button>
+        )}
+      </div>
+    );
+  }
+}

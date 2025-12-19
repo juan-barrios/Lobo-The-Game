@@ -1,0 +1,88 @@
+// Game Types and Interfaces
+
+export type RoleType = 
+  | 'werewolf'
+  | 'villager'
+  | 'seer'
+  | 'witch'
+  | 'hunter'
+  | 'cupid'
+  | 'little_girl'
+  | 'sheriff';
+
+export interface Role {
+  id: RoleType;
+  name: string;
+  nameEs: string;
+  team: 'werewolves' | 'villagers' | 'lovers';
+  emoji: string;
+  description: string;
+  nightAction: boolean;
+  maxCount?: number;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  role?: RoleType;
+  isAlive: boolean;
+  isCreator: boolean;
+  loverId?: string; // If linked by Cupid
+  hasVoted?: boolean;
+  votedFor?: string; // Player ID they voted for
+}
+
+export interface GameConfiguration {
+  werewolfCount: number;
+  enabledRoles: RoleType[];
+  voteAssistance: boolean;
+  narratorEnabled: boolean;
+}
+
+export type GamePhase = 
+  | 'waiting' // Pre-room, waiting for players
+  | 'night'
+  | 'day'
+  | 'voting'
+  | 'finished';
+
+export type NightSubPhase = 
+  | 'cupid'      // First night only
+  | 'seer'
+  | 'werewolves'
+  | 'witch'
+  | 'end';
+
+export interface Vote {
+  voterId: string;
+  targetId: string;
+  phase: 'day' | 'night';
+  round: number;
+}
+
+export interface GameRoom {
+  id: string;
+  code: string;
+  creatorId: string;
+  players: Player[];
+  configuration: GameConfiguration;
+  phase: GamePhase;
+  nightSubPhase?: NightSubPhase;
+  round: number;
+  votes: Vote[];
+  nightKillTarget?: string;
+  witchHealUsed: boolean;
+  witchKillUsed: boolean;
+  witchKillTarget?: string;
+  cupidLinkedPlayers?: [string, string];
+  lastKilledPlayer?: string;
+  winners?: 'werewolves' | 'villagers' | 'lovers';
+  createdAt: Date;
+}
+
+export interface GameState {
+  room: GameRoom | null;
+  currentPlayer: Player | null;
+  isLoading: boolean;
+  error: string | null;
+}
