@@ -346,12 +346,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     
     try {
       const roomRef = ref(database, `rooms/${state.room.code}/settings`);
-      await update(roomRef, {
-        werewolfCount: config.werewolfCount,
-        enabledRoles: config.enabledRoles,
-        voteAssistance: config.voteAssistance,
-        narratorEnabled: config.narratorEnabled,
-      });
+      // Only include defined values to avoid Firebase error with undefined
+      const updates: Record<string, unknown> = {};
+      if (config.werewolfCount !== undefined) updates.werewolfCount = config.werewolfCount;
+      if (config.enabledRoles !== undefined) updates.enabledRoles = config.enabledRoles;
+      if (config.voteAssistance !== undefined) updates.voteAssistance = config.voteAssistance;
+      if (config.narratorEnabled !== undefined) updates.narratorEnabled = config.narratorEnabled;
+      
+      await update(roomRef, updates);
     } catch (error) {
       console.error('Error updating configuration:', error);
       dispatch({ type: 'SET_ERROR', payload: 'Failed to update configuration' });
