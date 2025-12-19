@@ -10,16 +10,16 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const { createRoom, joinRoom } = useGame();
 
-  const handleCreateRoom = () => {
+  const handleCreateRoom = async () => {
     if (!playerName.trim()) {
       setError('Please enter your name');
       return;
     }
-    createRoom(playerName.trim());
+    await createRoom(playerName.trim());
     navigate('/waiting-room');
   };
 
-  const handleJoinRoom = () => {
+  const handleJoinRoom = async () => {
     if (!playerName.trim()) {
       setError('Please enter your name');
       return;
@@ -28,7 +28,7 @@ export default function LandingPage() {
       setError('Please enter a valid 4-digit code');
       return;
     }
-    const success = joinRoom(roomCode.trim(), playerName.trim());
+    const success = await joinRoom(roomCode.trim(), playerName.trim());
     if (success) {
       navigate('/waiting-room');
     } else {

@@ -30,7 +30,7 @@ export default function WaitingRoom() {
     return null;
   }
 
-  const roomUrl = `${window.location.origin}?code=${room.code}`;
+  const roomUrl = `${window.location.origin}/join/${room.code}`;
 
   const handleCopyLink = async () => {
     try {
