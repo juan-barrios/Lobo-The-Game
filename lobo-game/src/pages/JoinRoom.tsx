@@ -54,7 +54,7 @@ export default function JoinRoom() {
 
     const success = await joinRoom(roomCode, playerName.trim());
     if (success) {
-      navigate('/waiting-room');
+      navigate(`/room/${roomCode}`);
     } else {
       setError('Failed to join room. Please try again.');
     }

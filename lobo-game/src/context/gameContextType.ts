@@ -9,7 +9,7 @@ interface GameState {
 }
 
 export interface GameContextType extends GameState {
-  createRoom: (playerName: string) => Promise<void>;
+  createRoom: (playerName: string) => Promise<string | null>;
   joinRoom: (code: string, playerName: string) => Promise<boolean>;
   updateConfiguration: (config: Partial<GameConfiguration>) => Promise<void>;
   startGame: () => Promise<void>;

@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { useGame } from '../hooks/useGame';
 import { getRole, getSpecialRoles } from '../utils/roles';
-import type { RoleType } from '../types/game';
+import type { RoleType, GameConfiguration } from '../types/game';
 import './WaitingRoom.css';
 
 // Time to wait for Firebase listener to populate room data from session storage
@@ -11,12 +11,14 @@ const SESSION_CHECK_DELAY_MS = 500;
 
 export default function WaitingRoom() {
   const navigate = useNavigate();
+  const { roomCode: roomCodeParam } = useParams<{ roomCode: string }>();
   const { room, currentPlayer, isCreator, updateConfiguration, startGame, leaveRoom } = useGame();
   const [showQR, setShowQR] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
   const [showRolesInfo, setShowRolesInfo] = useState(false);
   const [copied, setCopied] = useState(false);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
+  const [configDraft, setConfigDraft] = useState<GameConfiguration | null>(null);
 
   // Give time for Firebase listener to populate room data from session
   useEffect(() => {
@@ -27,11 +29,21 @@ export default function WaitingRoom() {
   }, []);
 
   useEffect(() => {
-    // Only redirect if we've checked session and still no room
-    if (hasCheckedSession && !room) {
-      navigate('/');
+    if (!hasCheckedSession) return;
+
+    if (!room) {
+      if (roomCodeParam) {
+        navigate(`/join/${roomCodeParam}`);
+      } else {
+        navigate('/');
+      }
+      return;
     }
-  }, [room, navigate, hasCheckedSession]);
+
+    if (!roomCodeParam || room.code !== roomCodeParam) {
+      navigate(`/room/${room.code}`);
+    }
+  }, [room, navigate, hasCheckedSession, roomCodeParam]);
 
   useEffect(() => {
     if (room?.phase === 'night' || room?.phase === 'day') {
@@ -43,7 +55,9 @@ export default function WaitingRoom() {
     return null;
   }
 
-  const roomUrl = `${window.location.origin}/join/${room.code}`;
+  const roomUrl = `${window.location.origin}/room/${room.code}`;
+  const currentConfig: GameConfiguration = configDraft ?? room.configuration;
+  const maxWerewolves = Math.max(1, Math.floor(room.players.length / 3));
 
   const handleCopyLink = async () => {
     try {
@@ -76,21 +90,49 @@ export default function WaitingRoom() {
     navigate('/');
   };
 
-  const toggleRole = (roleId: RoleType) => {
-    const currentRoles = room.configuration.enabledRoles;
-    if (currentRoles.includes(roleId)) {
-      updateConfiguration({
-        enabledRoles: currentRoles.filter(r => r !== roleId),
-      });
-    } else {
-      updateConfiguration({
-        enabledRoles: [...currentRoles, roleId],
-      });
+  const handleToggleConfig = () => {
+    if (!showConfig) {
+      setConfigDraft(room.configuration);
     }
+    setShowConfig(!showConfig);
+  };
+
+  const handleWerewolfChange = (delta: number) => {
+    setConfigDraft(prev => {
+      const baseConfig = prev ?? room.configuration;
+      const nextCount = Math.min(
+        maxWerewolves,
+        Math.max(1, baseConfig.werewolfCount + delta)
+      );
+      return { ...baseConfig, werewolfCount: nextCount };
+    });
+  };
+
+  const toggleRole = (roleId: RoleType) => {
+    setConfigDraft(prev => {
+      const baseConfig = prev ?? room.configuration;
+      const currentRoles = baseConfig.enabledRoles;
+      const nextRoles = currentRoles.includes(roleId)
+        ? currentRoles.filter(r => r !== roleId)
+        : [...currentRoles, roleId];
+      return { ...baseConfig, enabledRoles: nextRoles };
+    });
+  };
+
+  const toggleBooleanConfig = (key: 'voteAssistance' | 'narratorEnabled') => {
+    setConfigDraft(prev => {
+      const baseConfig = prev ?? room.configuration;
+      return { ...baseConfig, [key]: !baseConfig[key] };
+    });
+  };
+
+  const handleSaveConfiguration = () => {
+    updateConfiguration(configDraft ?? room.configuration);
+    setShowConfig(false);
   };
 
   const specialRoles = getSpecialRoles();
-  const enabledSpecialRoles = room.configuration.enabledRoles.filter(
+  const enabledSpecialRoles = currentConfig.enabledRoles.filter(
     r => r !== 'werewolf' && r !== 'villager'
   );
 
@@ -148,7 +190,7 @@ export default function WaitingRoom() {
           <>
             <button
               className="btn-config"
-              onClick={() => setShowConfig(!showConfig)}
+              onClick={handleToggleConfig}
             >
               ⚙️ Game Configuration
             </button>
@@ -159,24 +201,13 @@ export default function WaitingRoom() {
                   <label>Number of Werewolves</label>
                   <div className="counter">
                     <button
-                      onClick={() =>
-                        updateConfiguration({
-                          werewolfCount: Math.max(1, room.configuration.werewolfCount - 1),
-                        })
-                      }
+                      onClick={() => handleWerewolfChange(-1)}
                     >
                       -
                     </button>
-                    <span>{room.configuration.werewolfCount}</span>
+                    <span>{currentConfig.werewolfCount}</span>
                     <button
-                      onClick={() =>
-                        updateConfiguration({
-                          werewolfCount: Math.min(
-                            Math.floor(room.players.length / 3),
-                            room.configuration.werewolfCount + 1
-                          ),
-                        })
-                      }
+                      onClick={() => handleWerewolfChange(1)}
                     >
                       +
                     </button>
@@ -190,7 +221,7 @@ export default function WaitingRoom() {
                       <button
                         key={role.id}
                         className={`role-toggle ${
-                          room.configuration.enabledRoles.includes(role.id) ? 'active' : ''
+                          currentConfig.enabledRoles.includes(role.id) ? 'active' : ''
                         }`}
                         onClick={() => toggleRole(role.id)}
                       >
@@ -203,24 +234,25 @@ export default function WaitingRoom() {
                 <div className="config-item toggle-item">
                   <label>Vote Assistance</label>
                   <button
-                    className={`toggle-btn ${room.configuration.voteAssistance ? 'active' : ''}`}
-                    onClick={() =>
-                      updateConfiguration({ voteAssistance: !room.configuration.voteAssistance })
-                    }
+                    className={`toggle-btn ${currentConfig.voteAssistance ? 'active' : ''}`}
+                    onClick={() => toggleBooleanConfig('voteAssistance')}
                   >
-                    {room.configuration.voteAssistance ? 'ON' : 'OFF'}
+                    {currentConfig.voteAssistance ? 'ON' : 'OFF'}
                   </button>
                 </div>
 
                 <div className="config-item toggle-item">
                   <label>Narrator (Text-to-Speech)</label>
                   <button
-                    className={`toggle-btn ${room.configuration.narratorEnabled ? 'active' : ''}`}
-                    onClick={() =>
-                      updateConfiguration({ narratorEnabled: !room.configuration.narratorEnabled })
-                    }
+                    className={`toggle-btn ${currentConfig.narratorEnabled ? 'active' : ''}`}
+                    onClick={() => toggleBooleanConfig('narratorEnabled')}
                   >
-                    {room.configuration.narratorEnabled ? 'ON' : 'OFF'}
+                    {currentConfig.narratorEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+                <div className="config-item">
+                  <button className="btn-primary" onClick={handleSaveConfiguration}>
+                    Save Configuration
                   </button>
                 </div>
               </div>

@@ -175,7 +175,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const createRoom = useCallback(async (playerName: string) => {
+  const createRoom = useCallback(async (playerName: string): Promise<string | null> => {
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       
@@ -231,10 +231,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       savePlayerToSession(playerId, playerName, roomCode);
       
       dispatch({ type: 'SET_LOADING', payload: false });
+      return roomCode;
     } catch (error) {
       console.error('Error creating room:', error);
       dispatch({ type: 'SET_ERROR', payload: 'Failed to create room' });
       dispatch({ type: 'SET_LOADING', payload: false });
+      return null;
     }
   }, []);
 
