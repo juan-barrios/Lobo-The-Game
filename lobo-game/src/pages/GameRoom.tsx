@@ -398,12 +398,18 @@ export default function GameRoom() {
               <button onClick={() => setShowPlayerList(false)}>✕</button>
             </div>
             <div className="modal-content">
-              <h4>🟢 Alive ({alivePlayers.length})</h4>
-              {alivePlayers.map(renderPlayerItem)}
-              {deadPlayers.length > 0 && (
+              {isModeratorMode && (
                 <>
-                  <h4>💀 Eliminated ({deadPlayers.length})</h4>
-                  {deadPlayers.map(renderPlayerItem)}
+                  <h4>👁️ Moderator</h4>
+                  {room.players.filter(p => p.isCreator && !p.isAlive && !p.role).map(renderPlayerItem)}
+                </>
+              )}
+              <h4>🟢 Alive ({alivePlayers.filter(p => p.role !== null).length})</h4>
+              {alivePlayers.map(renderPlayerItem)}
+              {deadPlayers.filter(p => p.role !== null).length > 0 && (
+                <>
+                  <h4>💀 Eliminated ({deadPlayers.filter(p => p.role !== null).length})</h4>
+                  {deadPlayers.filter(p => p.role !== null).map(renderPlayerItem)}
                 </>
               )}
             </div>
@@ -431,15 +437,20 @@ export default function GameRoom() {
 
   function renderPlayerItem(player: Player) {
     const role = player.role ? getRole(player.role) : null;
+    // Check if this player is the moderator (admin with no role when narrator OFF)
+    const isModerator = player.isCreator && !player.role && room && !room.configuration.narratorEnabled;
     // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role
     const showRole = canSeeOtherRoles || player.id === currentPlayer?.id;
+    
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
         <span className="player-info">
-          {showRole ? role?.emoji : '❓'} {player.name}
+          {isModerator ? '👁️' : showRole ? role?.emoji : '❓'} {player.name}
         </span>
-        <span className="player-role">{showRole ? (role?.name ?? 'Unknown') : 'Hidden'}</span>
-        {!player.isAlive && (
+        <span className="player-role">
+          {isModerator ? 'Moderator' : showRole ? (role?.name ?? 'Unknown') : 'Hidden'}
+        </span>
+        {!player.isAlive && !isModerator && (
           <button
             className="btn-revive"
             onClick={() => {
