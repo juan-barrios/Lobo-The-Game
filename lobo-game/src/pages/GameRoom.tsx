@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { getRole } from '../utils/roles';
 import { narrator } from '../utils/narrator';
+import ConfirmModal from '../components/ConfirmModal';
 import type { Player } from '../types/game';
 import './GameRoom.css';
 
@@ -20,6 +21,7 @@ export default function GameRoom() {
   const [showRoleInfo, setShowRoleInfo] = useState(false);
   const [showPlayerList, setShowPlayerList] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
+  const [showEndGameConfirm, setShowEndGameConfirm] = useState(false);
 
   useEffect(() => {
     if (!room || !currentPlayer) {
@@ -281,16 +283,25 @@ export default function GameRoom() {
             </button>
             <button
               className="btn-end-game"
-              onClick={() => {
-                if (confirm('End the game and return to waiting room?')) {
-                  endGame('villagers');
-                }
-              }}
+              onClick={() => setShowEndGameConfirm(true)}
             >
               🏁 End Game
             </button>
           </div>
         )}
+
+        <ConfirmModal
+          isOpen={showEndGameConfirm}
+          title="End Game"
+          message="Are you sure you want to end the game and return to the waiting room?"
+          confirmText="End Game"
+          cancelText="Cancel"
+          onConfirm={() => {
+            setShowEndGameConfirm(false);
+            endGame('villagers');
+          }}
+          onCancel={() => setShowEndGameConfirm(false)}
+        />
       </div>
     </>
   );

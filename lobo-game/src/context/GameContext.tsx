@@ -37,7 +37,63 @@ const initialState: GameState = {
 };
 
 // Storage for rooms (simulating backend - will be replaced with Firebase)
-const roomsStorage = new Map<string, GameRoom>();
+// Uses localStorage for persistence across page refreshes
+const STORAGE_KEY = 'lobo_game_rooms';
+const CURRENT_GAME_KEY = 'lobo_current_game';
+
+function loadRoomsFromStorage(): Map<string, GameRoom> {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return new Map(Object.entries(parsed));
+    }
+  } catch {
+    // Ignore errors, start fresh
+  }
+  return new Map();
+}
+
+function saveRoomsToStorage(rooms: Map<string, GameRoom>): void {
+  try {
+    const obj = Object.fromEntries(rooms);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadCurrentGame(): { room: GameRoom; player: Player } | null {
+  try {
+    const stored = localStorage.getItem(CURRENT_GAME_KEY);
+    if (stored) {
+      return JSON.parse(stored);
+    }
+  } catch {
+    // Ignore errors
+  }
+  return null;
+}
+
+function saveCurrentGame(room: GameRoom | null, player: Player | null): void {
+  try {
+    if (room && player) {
+      localStorage.setItem(CURRENT_GAME_KEY, JSON.stringify({ room, player }));
+    } else {
+      localStorage.removeItem(CURRENT_GAME_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+const roomsStorage = loadRoomsFromStorage();
+
+function saveAndReturn(state: GameState): GameState {
+  saveRoomsToStorage(roomsStorage);
+  saveCurrentGame(state.room, state.currentPlayer);
+  return state;
+}
 
 function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
@@ -47,29 +103,35 @@ function gameReducer(state: GameState, action: GameAction): GameState {
     case 'SET_ERROR':
       return { ...state, error: action.payload };
     
-    case 'CREATE_ROOM':
+    case 'CREATE_ROOM': {
       roomsStorage.set(action.payload.room.code, action.payload.room);
-      return {
+      const newState = {
         ...state,
         room: action.payload.room,
         currentPlayer: action.payload.player,
         isLoading: false,
         error: null,
       };
+      return saveAndReturn(newState);
+    }
     
-    case 'JOIN_ROOM':
+    case 'JOIN_ROOM': {
       roomsStorage.set(action.payload.room.code, action.payload.room);
-      return {
+      const newState = {
         ...state,
         room: action.payload.room,
         currentPlayer: action.payload.player,
         isLoading: false,
         error: null,
       };
+      return saveAndReturn(newState);
+    }
     
-    case 'UPDATE_ROOM':
+    case 'UPDATE_ROOM': {
       roomsStorage.set(action.payload.code, action.payload);
-      return { ...state, room: action.payload };
+      const newState = { ...state, room: action.payload };
+      return saveAndReturn(newState);
+    }
     
     case 'ADD_PLAYER': {
       if (!state.room) return state;
@@ -78,7 +140,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         players: [...state.room.players, action.payload],
       };
       roomsStorage.set(updatedRoom.code, updatedRoom);
-      return { ...state, room: updatedRoom };
+      const newState = { ...state, room: updatedRoom };
+      return saveAndReturn(newState);
     }
     
     case 'REMOVE_PLAYER': {
@@ -88,7 +151,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         players: state.room.players.filter(p => p.id !== action.payload),
       };
       roomsStorage.set(updatedRoom.code, updatedRoom);
-      return { ...state, room: updatedRoom };
+      const newState = { ...state, room: updatedRoom };
+      return saveAndReturn(newState);
     }
     
     case 'UPDATE_CONFIGURATION': {
@@ -98,7 +162,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         configuration: { ...state.room.configuration, ...action.payload },
       };
       roomsStorage.set(updatedRoom.code, updatedRoom);
-      return { ...state, room: updatedRoom };
+      const newState = { ...state, room: updatedRoom };
+      return saveAndReturn(newState);
     }
     
     case 'START_GAME': {
@@ -132,7 +197,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
       // Update current player with their role
       const updatedCurrentPlayer = playersWithRoles.find(p => p.id === state.currentPlayer?.id) ?? null;
       
-      return { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      return saveAndReturn(newState);
     }
     
     case 'CHANGE_PHASE': {
@@ -146,14 +212,16 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         players: state.room.players.map(p => ({ ...p, hasVoted: false, votedFor: undefined })),
       };
       roomsStorage.set(updatedRoom.code, updatedRoom);
-      return { ...state, room: updatedRoom };
+      const newState = { ...state, room: updatedRoom };
+      return saveAndReturn(newState);
     }
     
     case 'SET_NIGHT_SUBPHASE': {
       if (!state.room) return state;
       const updatedRoom = { ...state.room, nightSubPhase: action.payload };
       roomsStorage.set(updatedRoom.code, updatedRoom);
-      return { ...state, room: updatedRoom };
+      const newState = { ...state, room: updatedRoom };
+      return saveAndReturn(newState);
     }
     
     case 'SUBMIT_VOTE': {
@@ -172,7 +240,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
       
       const updatedCurrentPlayer = updatedPlayers.find(p => p.id === state.currentPlayer?.id) ?? null;
       
-      return { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      return saveAndReturn(newState);
     }
     
     case 'KILL_PLAYER': {
@@ -199,7 +268,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
       
       const updatedCurrentPlayer = updatedPlayers.find(p => p.id === state.currentPlayer?.id) ?? null;
       
-      return { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      return saveAndReturn(newState);
     }
     
     case 'END_GAME': {
@@ -210,7 +280,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         winners: action.payload,
       };
       roomsStorage.set(updatedRoom.code, updatedRoom);
-      return { ...state, room: updatedRoom };
+      const newState = { ...state, room: updatedRoom };
+      return saveAndReturn(newState);
     }
     
     case 'RESET_GAME': {
@@ -241,10 +312,12 @@ function gameReducer(state: GameState, action: GameAction): GameState {
       
       const updatedCurrentPlayer = updatedRoom.players.find(p => p.id === state.currentPlayer?.id) ?? null;
       
-      return { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      const newState = { ...state, room: updatedRoom, currentPlayer: updatedCurrentPlayer };
+      return saveAndReturn(newState);
     }
     
     case 'LEAVE_ROOM':
+      saveCurrentGame(null, null);
       return { ...initialState };
     
     default:
@@ -252,8 +325,22 @@ function gameReducer(state: GameState, action: GameAction): GameState {
   }
 }
 
+// Initialize state from localStorage if available
+function getInitialState(): GameState {
+  const savedGame = loadCurrentGame();
+  if (savedGame) {
+    return {
+      room: savedGame.room,
+      currentPlayer: savedGame.player,
+      isLoading: false,
+      error: null,
+    };
+  }
+  return initialState;
+}
+
 export function GameProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(gameReducer, initialState);
+  const [state, dispatch] = useReducer(gameReducer, getInitialState());
 
   const createRoom = useCallback((playerName: string) => {
     const playerId = uuidv4();

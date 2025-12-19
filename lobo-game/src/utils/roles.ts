@@ -97,8 +97,25 @@ export const getRolesByTeam = (team: 'werewolves' | 'villagers'): Role[] => {
   return Object.values(ROLES).filter(role => role.team === team);
 };
 
+// Track used room codes to avoid duplicates
+const usedRoomCodes = new Set<string>();
+
 export function generateRoomCode(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  let code: string;
+  let attempts = 0;
+  const maxAttempts = 100;
+  
+  do {
+    code = Math.floor(1000 + Math.random() * 9000).toString();
+    attempts++;
+  } while (usedRoomCodes.has(code) && attempts < maxAttempts);
+  
+  usedRoomCodes.add(code);
+  return code;
+}
+
+export function releaseRoomCode(code: string): void {
+  usedRoomCodes.delete(code);
 }
 
 export function assignRoles(players: string[], config: { werewolfCount: number; enabledRoles: RoleType[] }): Map<string, RoleType> {
