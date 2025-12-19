@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { getRole } from '../utils/roles';
@@ -18,7 +18,8 @@ export default function GameRoom() {
     killPlayer,
     endGame,
   } = useGame();
-  const hasAnnouncedRole = useRef(false);
+  const [showRoleReveal, setShowRoleReveal] = useState(false);
+  const [hasShownRoleReveal, setHasShownRoleReveal] = useState(false);
   const [showRoleInfo, setShowRoleInfo] = useState(false);
   const [showPlayerList, setShowPlayerList] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
@@ -44,32 +45,35 @@ export default function GameRoom() {
     }
   }, [room?.configuration.narratorEnabled]);
 
-  // Narrator announcements
+  // Show role reveal animation on first night
   useEffect(() => {
-    if (!room || !room.configuration.narratorEnabled || !currentPlayer) return;
+    if (!room || !currentPlayer) return;
+    
+    const isFirstNight = room.phase === 'night' && room.round === 1;
+    if (isFirstNight && currentPlayer.role && !hasShownRoleReveal) {
+      setShowRoleReveal(true);
+      setHasShownRoleReveal(true);
+      // Auto-hide after 4 seconds
+      const timer = setTimeout(() => {
+        setShowRoleReveal(false);
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [room, currentPlayer, hasShownRoleReveal]);
 
-    const announceWithRole = async () => {
-      // Announce player's role before first night (round 1)
-      const isFirstNight = room.phase === 'night' && room.round === 1;
-      const shouldAnnounceRole = isFirstNight && !hasAnnouncedRole.current && currentPlayer.role;
-      
-      if (shouldAnnounceRole && currentPlayer.role) {
-        hasAnnouncedRole.current = true;
-        const role = getRole(currentPlayer.role);
-        await narrator.announcePlayerRole(currentPlayer.name, role.name);
-      }
-      
-      if (room.phase === 'night') {
-        narrator.announce('night_falls');
-      } else if (room.phase === 'day') {
-        narrator.announce('village_wakes');
-      } else if (room.phase === 'voting') {
-        narrator.announce('voting_starts');
-      }
-    };
-
-    announceWithRole();
-  }, [room, currentPlayer]);
+  // Narrator announcements (without role announcement)
+  useEffect(() => {
+    if (!room || !room.configuration.narratorEnabled) return;
+    
+    if (room.phase === 'night') {
+      narrator.announce('night_falls');
+    } else if (room.phase === 'day') {
+      narrator.announce('village_wakes');
+    } else if (room.phase === 'voting') {
+      narrator.announce('voting_starts');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.phase, room?.configuration.narratorEnabled]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -399,6 +403,22 @@ export default function GameRoom() {
           </div>
         )}
       </div>
+
+      {/* Role Reveal Overlay - shown when game starts */}
+      {showRoleReveal && playerRole && (
+        <div className="role-reveal-overlay" onClick={() => setShowRoleReveal(false)}>
+          <div className="role-reveal-card">
+            <div className="role-reveal-title">Your Role</div>
+            <div className="role-reveal-emoji">{playerRole.emoji}</div>
+            <div className="role-reveal-name">{playerRole.name}</div>
+            <div className={`role-reveal-team ${playerRole.team}`}>
+              {playerRole.team === 'werewolves' ? '🐺 Werewolf Team' : '👱 Village Team'}
+            </div>
+            <p className="role-reveal-desc">{playerRole.description}</p>
+            <div className="role-reveal-hint">Tap anywhere to continue</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 
