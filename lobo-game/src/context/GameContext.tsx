@@ -1,7 +1,7 @@
 import { useReducer, type ReactNode, useCallback, useEffect } from 'react';
 import { ref, set, get, onValue, push, update, remove } from 'firebase/database';
 import { database } from '../firebase';
-import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase } from '../types/game';
+import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType } from '../types/game';
 import { generateRoomCode, assignRoles } from '../utils/roles';
 import { GameContext, type GameContextType } from './gameContextType';
 
@@ -19,6 +19,17 @@ type GameAction =
   | { type: 'SET_PLAYER'; payload: Player | null }
   | { type: 'UPDATE_ROOM'; payload: GameRoom }
   | { type: 'LEAVE_ROOM' };
+
+interface FirebasePlayerData {
+  name: string;
+  isAdmin: boolean;
+  joinedAt: number;
+  role?: RoleType;
+  isAlive?: boolean;
+  hasVoted?: boolean;
+  votedFor?: string;
+  loverId?: string;
+}
 
 const initialState: GameState = {
   room: null,
@@ -99,7 +110,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const session = loadPlayerFromSession();
     if (session) {
-      const { playerId, playerName, roomCode } = session;
+      const { playerId, roomCode } = session;
       
       // Set up listener for the room
       const roomRef = ref(database, `rooms/${roomCode}`);
@@ -108,7 +119,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (roomData) {
           // Convert players object to array
           const playersArray = roomData.players 
-            ? Object.entries(roomData.players).map(([id, data]: [string, any]) => ({
+            ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
                 id,
                 name: data.name,
                 isCreator: data.isAdmin || false,
@@ -288,7 +299,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       
       // Convert players object to array
       const playersArray = roomData.players 
-        ? Object.entries(roomData.players).map(([id, data]: [string, any]) => ({
+        ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
             id,
             name: data.name,
             isCreator: data.isAdmin || false,
@@ -353,7 +364,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
       
       // Update each player with their role
-      const updates: { [key: string]: any } = {};
+      const updates: Record<string, unknown> = {};
       state.room.players.forEach(p => {
         const role = roleAssignments.get(p.id);
         updates[`rooms/${state.room!.code}/players/${p.id}/role`] = role;
@@ -379,17 +390,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!state.room) return;
     
     try {
-      const updates: { [key: string]: any } = {};
+      const updates: Record<string, unknown> = {};
       const newRound = phase === 'night' ? state.room.round + 1 : state.room.round;
+      const roomCode = state.room.code;
       
-      updates[`rooms/${state.room.code}/phase`] = phase;
-      updates[`rooms/${state.room.code}/round`] = newRound;
+      updates[`rooms/${roomCode}/phase`] = phase;
+      updates[`rooms/${roomCode}/round`] = newRound;
       
       if (phase === 'voting') {
-        updates[`rooms/${state.room.code}/votes`] = [];
+        updates[`rooms/${roomCode}/votes`] = [];
         state.room.players.forEach(p => {
-          updates[`rooms/${state.room.code}/players/${p.id}/hasVoted`] = false;
-          updates[`rooms/${state.room.code}/players/${p.id}/votedFor`] = null;
+          updates[`rooms/${roomCode}/players/${p.id}/hasVoted`] = false;
+          updates[`rooms/${roomCode}/players/${p.id}/votedFor`] = null;
         });
       }
       
@@ -423,7 +435,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         round: state.room.round,
       };
       
-      const updates: { [key: string]: any } = {};
+      const updates: Record<string, unknown> = {};
       updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/hasVoted`] = true;
       updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/votedFor`] = targetId;
       updates[`rooms/${state.room.code}/votes/${state.room.votes.length}`] = vote;
@@ -446,7 +458,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         playersToKill.push(killedPlayer.loverId);
       }
       
-      const updates: { [key: string]: any } = {};
+      const updates: Record<string, unknown> = {};
       playersToKill.forEach(pid => {
         updates[`rooms/${state.room!.code}/players/${pid}/isAlive`] = false;
       });
@@ -463,7 +475,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!state.room) return;
     
     try {
-      const updates: { [key: string]: any } = {};
+      const updates: Record<string, unknown> = {};
       updates[`rooms/${state.room.code}/phase`] = 'finished';
       updates[`rooms/${state.room.code}/winners`] = winner;
       
@@ -478,7 +490,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!state.room) return;
     
     try {
-      const updates: { [key: string]: any } = {};
+      const updates: Record<string, unknown> = {};
       updates[`rooms/${state.room.code}/status`] = 'lobby';
       updates[`rooms/${state.room.code}/phase`] = 'waiting';
       updates[`rooms/${state.room.code}/nightSubPhase`] = null;
