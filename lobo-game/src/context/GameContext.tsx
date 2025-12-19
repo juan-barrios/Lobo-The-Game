@@ -322,12 +322,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
           voteAssistance: true,
           narratorEnabled: false,
         },
-        phase: roomData.status === 'lobby' ? 'waiting' : 'waiting',
-        nightSubPhase: undefined,
-        round: 0,
-        votes: [],
-        witchHealUsed: false,
-        witchKillUsed: false,
+        phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
+        nightSubPhase: roomData.nightSubPhase,
+        round: roomData.round || 0,
+        votes: roomData.votes || [],
+        witchHealUsed: roomData.witchHealUsed || false,
+        witchKillUsed: roomData.witchKillUsed || false,
+        witchKillTarget: roomData.witchKillTarget,
+        cupidLinkedPlayers: roomData.cupidLinkedPlayers,
+        nightKillTarget: roomData.nightKillTarget,
+        lastKilledPlayer: roomData.lastKilledPlayer,
+        winners: roomData.winners,
         createdAt: roomData.createdAt ? new Date(roomData.createdAt) : new Date(),
       };
     } catch (error) {
@@ -438,7 +443,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const updates: Record<string, unknown> = {};
       updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/hasVoted`] = true;
       updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/votedFor`] = targetId;
-      updates[`rooms/${state.room.code}/votes/${state.room.votes.length}`] = vote;
+      
+      // Use push to generate a unique key for the vote to avoid race conditions
+      const votesRef = ref(database, `rooms/${state.room.code}/votes`);
+      const newVoteRef = push(votesRef);
+      updates[`rooms/${state.room.code}/votes/${newVoteRef.key}`] = vote;
       
       await update(ref(database), updates);
     } catch (error) {
