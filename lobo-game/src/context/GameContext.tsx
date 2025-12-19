@@ -1,4 +1,4 @@
-import { useReducer, type ReactNode, useCallback, useEffect } from 'react';
+import { useReducer, type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { ref, set, get, onValue, push, update, remove } from 'firebase/database';
 import { database } from '../firebase';
 import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType } from '../types/game';
@@ -105,77 +105,88 @@ function gameReducer(state: GameState, action: GameAction): GameState {
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(gameReducer, initialState);
+  const roomListenerRef = useRef<(() => void) | null>(null);
+
+  const attachRoomListener = useCallback((roomCode: string, playerId: string) => {
+    if (!roomCode || !playerId) return;
+
+    if (roomListenerRef.current) {
+      roomListenerRef.current();
+    }
+
+    const roomRef = ref(database, `rooms/${roomCode}`);
+    const unsubscribe = onValue(roomRef, (snapshot) => {
+      const roomData = snapshot.val();
+      if (roomData) {
+        const playersArray = roomData.players
+          ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
+              id,
+              name: data.name,
+              isCreator: data.isAdmin || false,
+              isAlive: data.isAlive !== undefined ? data.isAlive : true,
+              role: data.role,
+              hasVoted: data.hasVoted || false,
+              votedFor: data.votedFor,
+              loverId: data.loverId,
+            }))
+          : [];
+
+        const room: GameRoom = {
+          id: roomData.id || roomCode,
+          code: roomData.roomCode || roomCode,
+          creatorId: roomData.adminId || roomData.creatorId,
+          players: playersArray,
+          configuration: roomData.settings || roomData.configuration || {
+            werewolfCount: 2,
+            enabledRoles: ['werewolf', 'villager', 'seer'],
+            voteAssistance: true,
+            narratorEnabled: false,
+          },
+          phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
+          nightSubPhase: roomData.nightSubPhase,
+          round: roomData.round || 0,
+          votes: roomData.votes || [],
+          witchHealUsed: roomData.witchHealUsed || false,
+          witchKillUsed: roomData.witchKillUsed || false,
+          witchKillTarget: roomData.witchKillTarget,
+          cupidLinkedPlayers: roomData.cupidLinkedPlayers,
+          nightKillTarget: roomData.nightKillTarget,
+          lastKilledPlayer: roomData.lastKilledPlayer,
+          winners: roomData.winners,
+          createdAt: roomData.createdAt ? new Date(roomData.createdAt) : new Date(),
+        };
+
+        dispatch({ type: 'SET_ROOM', payload: room });
+
+        const currentPlayer = playersArray.find(p => p.id === playerId);
+        if (currentPlayer) {
+          dispatch({ type: 'SET_PLAYER', payload: currentPlayer });
+        }
+      } else {
+        dispatch({ type: 'SET_ROOM', payload: null });
+        dispatch({ type: 'SET_PLAYER', payload: null });
+        clearPlayerSession();
+      }
+    });
+
+    roomListenerRef.current = unsubscribe;
+  }, []);
 
   // Restore player session on mount
   useEffect(() => {
     const session = loadPlayerFromSession();
     if (session) {
       const { playerId, roomCode } = session;
-      
-      // Set up listener for the room
-      const roomRef = ref(database, `rooms/${roomCode}`);
-      const unsubscribe = onValue(roomRef, (snapshot) => {
-        const roomData = snapshot.val();
-        if (roomData) {
-          // Convert players object to array
-          const playersArray = roomData.players 
-            ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
-                id,
-                name: data.name,
-                isCreator: data.isAdmin || false,
-                isAlive: data.isAlive !== undefined ? data.isAlive : true,
-                role: data.role,
-                hasVoted: data.hasVoted || false,
-                votedFor: data.votedFor,
-                loverId: data.loverId,
-              }))
-            : [];
-          
-          const room: GameRoom = {
-            id: roomData.id || roomCode,
-            code: roomData.roomCode || roomCode,
-            creatorId: roomData.adminId || roomData.creatorId,
-            players: playersArray,
-            configuration: roomData.settings || roomData.configuration || {
-              werewolfCount: 2,
-              enabledRoles: ['werewolf', 'villager', 'seer'],
-              voteAssistance: true,
-              narratorEnabled: false,
-            },
-            phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
-            nightSubPhase: roomData.nightSubPhase,
-            round: roomData.round || 0,
-            votes: roomData.votes || [],
-            witchHealUsed: roomData.witchHealUsed || false,
-            witchKillUsed: roomData.witchKillUsed || false,
-            witchKillTarget: roomData.witchKillTarget,
-            cupidLinkedPlayers: roomData.cupidLinkedPlayers,
-            nightKillTarget: roomData.nightKillTarget,
-            lastKilledPlayer: roomData.lastKilledPlayer,
-            winners: roomData.winners,
-            createdAt: roomData.createdAt ? new Date(roomData.createdAt) : new Date(),
-          };
-          
-          dispatch({ type: 'SET_ROOM', payload: room });
-          
-          // Find current player in the room
-          const currentPlayer = playersArray.find(p => p.id === playerId);
-          if (currentPlayer) {
-            dispatch({ type: 'SET_PLAYER', payload: currentPlayer });
-          }
-        } else {
-          // Room no longer exists
-          dispatch({ type: 'SET_ROOM', payload: null });
-          dispatch({ type: 'SET_PLAYER', payload: null });
-          clearPlayerSession();
-        }
-      });
-      
-      return () => unsubscribe();
+      attachRoomListener(roomCode, playerId);
     }
-  }, []);
+    return () => {
+      if (roomListenerRef.current) {
+        roomListenerRef.current();
+      }
+    };
+  }, [attachRoomListener]);
 
-  const createRoom = useCallback(async (playerName: string) => {
+  const createRoom = useCallback(async (playerName: string): Promise<string | null> => {
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       
@@ -229,14 +240,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
       
       // Save to session storage
       savePlayerToSession(playerId, playerName, roomCode);
+      attachRoomListener(roomCode, playerId);
       
       dispatch({ type: 'SET_LOADING', payload: false });
+      return roomCode;
     } catch (error) {
       console.error('Error creating room:', error);
       dispatch({ type: 'SET_ERROR', payload: 'Failed to create room' });
       dispatch({ type: 'SET_LOADING', payload: false });
+      return null;
     }
-  }, []);
+  }, [attachRoomListener]);
 
   const joinRoom = useCallback(async (code: string, playerName: string): Promise<boolean> => {
     try {
@@ -275,6 +289,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       
       // Save to session storage
       savePlayerToSession(playerId, playerName, code);
+      attachRoomListener(code, playerId);
       
       dispatch({ type: 'SET_LOADING', payload: false });
       return true;
@@ -284,7 +299,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_LOADING', payload: false });
       return false;
     }
-  }, []);
+  }, [attachRoomListener]);
 
   const getRoom = useCallback(async (code: string): Promise<GameRoom | null> => {
     try {
@@ -538,6 +553,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       await remove(playerRef);
       
       dispatch({ type: 'LEAVE_ROOM' });
+      if (roomListenerRef.current) {
+        roomListenerRef.current();
+        roomListenerRef.current = null;
+      }
     } catch (error) {
       console.error('Error leaving room:', error);
       dispatch({ type: 'SET_ERROR', payload: 'Failed to leave room' });

@@ -15,8 +15,12 @@ export default function LandingPage() {
       setError('Please enter your name');
       return;
     }
-    await createRoom(playerName.trim());
-    navigate('/waiting-room');
+    const code = await createRoom(playerName.trim());
+    if (code) {
+      navigate(`/room/${code}`);
+    } else {
+      setError('Failed to create room. Please try again.');
+    }
   };
 
   const handleJoinRoom = async () => {
@@ -30,7 +34,7 @@ export default function LandingPage() {
     }
     const success = await joinRoom(roomCode.trim(), playerName.trim());
     if (success) {
-      navigate('/waiting-room');
+      navigate(`/room/${roomCode.trim()}`);
     } else {
       setError('Room not found or game already started');
     }

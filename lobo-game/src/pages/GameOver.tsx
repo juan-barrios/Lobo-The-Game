@@ -76,7 +76,7 @@ export default function GameOver() {
 
   const handlePlayAgain = () => {
     resetGame();
-    navigate('/waiting-room');
+    navigate(`/room/${room.code}`);
   };
 
   const handleLeave = () => {
