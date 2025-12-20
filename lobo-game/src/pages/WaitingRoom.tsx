@@ -267,7 +267,13 @@ export default function WaitingRoom() {
                     {currentConfig.narratorEnabled ? 'ON' : 'OFF'}
                   </button>
                 </div>
-                {!currentConfig.narratorEnabled && (
+                {currentConfig.narratorEnabled ? (
+                  <div className="config-item narrator-info">
+                    <p style={{ fontSize: '0.9em', color: '#ffa500', margin: '0.5em 0' }}>
+                      ⚠️ Audio will only play from the host's device.
+                    </p>
+                  </div>
+                ) : (
                   <div className="config-item narrator-info">
                     <p style={{ fontSize: '0.9em', color: '#ffa500', margin: '0.5em 0' }}>
                       ⚠️ When narrator is OFF, the host will act as the moderator and will NOT participate as a player.
