@@ -18,6 +18,8 @@ import playerExiledAudio from '../audio/player_exiled.mp3';
 import werewolvesWinAudio from '../audio/werewolves_win.mp3';
 import villagersWinAudio from '../audio/villagers_win.mp3';
 import loversWinAudio from '../audio/lovers_win.mp3';
+import voteTieRevoteAudio from '../audio/vote_tie_revote.mp3';
+import voteTieNoExileAudio from '../audio/vote_tie_no_exile.mp3';
 
 export type NarratorEvent =
   | 'night_falls'
@@ -60,8 +62,8 @@ const AUDIO_FILES: Record<NarratorEvent, string | undefined> = {
   villagers_win: villagersWinAudio,
   lovers_win: loversWinAudio,
   // These will be undefined until files are added
-  vote_tie_revote: undefined,
-  vote_tie_no_exile: undefined,
+  vote_tie_revote: voteTieRevoteAudio,
+  vote_tie_no_exile: voteTieNoExileAudio,
 };
 
 class NarratorService {
