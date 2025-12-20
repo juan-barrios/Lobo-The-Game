@@ -74,6 +74,10 @@ export default function GameOver() {
     (room.winners === 'villagers' && playerRole !== 'werewolf') ||
     (room.winners === 'lovers' && currentPlayer.loverId);
 
+  // Helper to check if a player is the moderator (admin acting as narrator when narrator is OFF)
+  const isModerator = (p: typeof room.players[0]) => 
+    p.isCreator && !p.isAlive && !p.role && !room.configuration.narratorEnabled;
+
   const handlePlayAgain = () => {
     resetGame();
     navigate(`/room/${room.code}`);
@@ -106,7 +110,7 @@ export default function GameOver() {
             <h4>🐺 Werewolves</h4>
             <div className="team-players">
               {room.players
-                .filter(p => p.role === 'werewolf')
+                .filter(p => p.role === 'werewolf' && !isModerator(p))
                 .map(p => (
                   <div key={p.id} className={`player-chip ${p.isAlive ? 'alive' : 'dead'}`}>
                     {p.name}
@@ -119,7 +123,7 @@ export default function GameOver() {
             <h4>👱 Villagers</h4>
             <div className="team-players">
               {room.players
-                .filter(p => p.role !== 'werewolf')
+                .filter(p => p.role !== 'werewolf' && !isModerator(p))
                 .map(p => (
                   <div key={p.id} className={`player-chip ${p.isAlive ? 'alive' : 'dead'}`}>
                     {p.name}
@@ -136,7 +140,7 @@ export default function GameOver() {
             <span className="stat-label">Rounds Played</span>
           </div>
           <div className="stat">
-            <span className="stat-value">{room.players.filter(p => !p.isAlive).length}</span>
+            <span className="stat-value">{room.players.filter(p => !p.isAlive && !isModerator(p)).length}</span>
             <span className="stat-label">Players Eliminated</span>
           </div>
         </div>
