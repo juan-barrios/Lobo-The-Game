@@ -1,4 +1,4 @@
-// Narrator utility using Web Speech API and Audio files
+// Narrator utility using Audio files only (TTS Deactivated)
 
 // Import audio files
 import nightFallsAudio from '../audio/night_falls.mp3';
@@ -36,10 +36,12 @@ export type NarratorEvent =
   | 'player_exiled'
   | 'werewolves_win'
   | 'villagers_win'
-  | 'lovers_win';
+  | 'lovers_win'
+  | 'vote_tie_revote'
+  | 'vote_tie_no_exile';
 
 // Map events to audio files
-const AUDIO_FILES: Record<NarratorEvent, string> = {
+const AUDIO_FILES: Record<NarratorEvent, string | undefined> = {
   night_falls: nightFallsAudio,
   village_wakes: villageWakesAudio,
   werewolves_wake: werewolvesWakeAudio,
@@ -57,60 +59,17 @@ const AUDIO_FILES: Record<NarratorEvent, string> = {
   werewolves_win: werewolvesWinAudio,
   villagers_win: villagersWinAudio,
   lovers_win: loversWinAudio,
-};
-
-// Fallback scripts for TTS (used if audio fails or for parts without audio)
-const NARRATOR_SCRIPTS: Record<NarratorEvent, string> = {
-  night_falls: 'Night falls over the village. Everyone, close your eyes and go to sleep.',
-  village_wakes: 'The sun rises over the village. Everyone, wake up and open your eyes.',
-  werewolves_wake: 'Werewolves, wake up and open your eyes. Look at each other and decide who will be your victim tonight.',
-  werewolves_sleep: 'Werewolves, close your eyes and go back to sleep.',
-  seer_wakes: 'Seer, wake up and open your eyes. Point to someone whose identity you wish to know.',
-  seer_sleeps: 'Seer, close your eyes and go back to sleep.',
-  witch_wakes: 'Witch, wake up. I will show you who the werewolves attacked. Do you wish to use one of your potions?',
-  witch_sleeps: 'Witch, close your eyes and go back to sleep.',
-  cupid_wakes: 'Cupid, wake up and open your eyes. Choose two players to become lovers.',
-  cupid_sleeps: 'Cupid, close your eyes and go back to sleep.',
-  voting_starts: 'It is time to vote. Point to the person you wish to exile from the village.',
-  voting_ends: 'The voting has ended. Let us count the votes.',
-  player_killed: 'Last night, the werewolves claimed a victim.',
-  player_exiled: 'The village has spoken. This player has been exiled.',
-  werewolves_win: 'The werewolves have won! They have eliminated all the villagers.',
-  villagers_win: 'The villagers have won! All werewolves have been eliminated.',
-  lovers_win: 'The lovers have won! They are the only survivors.',
+  // These will be undefined until files are added
+  vote_tie_revote: undefined,
+  vote_tie_no_exile: undefined,
 };
 
 class NarratorService {
-  private synth: SpeechSynthesis | null = null;
   private isEnabled: boolean = false;
-  private voice: SpeechSynthesisVoice | null = null;
   private currentAudio: HTMLAudioElement | null = null;
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      this.synth = window.speechSynthesis;
-      this.loadVoice();
-    }
-  }
-
-  private loadVoice() {
-    if (!this.synth) return;
-    
-    const voices = this.synth.getVoices();
-    // Prefer English voices, with preference for deeper/dramatic ones
-    this.voice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Male')) 
-      ?? voices.find(v => v.lang.startsWith('en'))
-      ?? voices[0];
-    
-    // Voices might load asynchronously
-    if (voices.length === 0) {
-      this.synth.onvoiceschanged = () => {
-        const loadedVoices = this.synth?.getVoices() ?? [];
-        this.voice = loadedVoices.find(v => v.lang.startsWith('en') && v.name.includes('Male'))
-          ?? loadedVoices.find(v => v.lang.startsWith('en'))
-          ?? loadedVoices[0];
-      };
-    }
+    // No initialization needed for pure audio
   }
 
   enable() {
@@ -127,9 +86,6 @@ class NarratorService {
   }
 
   stop() {
-    if (this.synth) {
-      this.synth.cancel();
-    }
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio = null;
@@ -143,7 +99,7 @@ class NarratorService {
         return;
       }
 
-      // Stop any existing audio or speech
+      // Stop any existing audio
       this.stop();
 
       const audio = new Audio(src);
@@ -157,7 +113,6 @@ class NarratorService {
       audio.onerror = (e) => {
         this.currentAudio = null;
         console.error("Audio playback error:", e);
-        // If audio fails, resolve anyway so we might fallback or continue
         resolve();
       };
 
@@ -168,31 +123,10 @@ class NarratorService {
     });
   }
 
-  speak(text: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (!this.synth || !this.isEnabled) {
-        resolve();
-        return;
-      }
-
-      // Stop any audio before speaking (though we usually wait for it)
-      if (this.currentAudio) {
-        this.currentAudio.pause();
-        this.currentAudio = null;
-      }
-      this.synth.cancel();
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.voice = this.voice;
-      utterance.rate = 0.85; // Slightly slower for dramatic effect
-      utterance.pitch = 0.9; // Slightly lower pitch
-      utterance.volume = 1;
-
-      utterance.onend = () => resolve();
-      utterance.onerror = (event) => reject(event.error);
-
-      this.synth.speak(utterance);
-    });
+  // TTS method deprecated/deactivated
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  speak(_text: string): Promise<void> {
+    return Promise.resolve();
   }
 
   async announce(event: NarratorEvent): Promise<void> {
@@ -200,40 +134,37 @@ class NarratorService {
     if (audioSrc) {
       await this.playAudio(audioSrc);
     } else {
-      // Fallback to TTS if no audio file
-      const script = NARRATOR_SCRIPTS[event];
-      if (script) {
-        await this.speak(script);
-      }
+      console.warn(`Missing audio file for event: ${event}`);
+      // No fallback to TTS
     }
   }
 
-  // Modified: Plays generic audio first, then speaks the name
-  async announcePlayerDeath(playerName: string): Promise<void> {
-    // 1. Play 'player_killed' audio
+  // Plays only generic audio
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async announcePlayerDeath(_playerName: string): Promise<void> {
     if (AUDIO_FILES.player_killed) {
       await this.playAudio(AUDIO_FILES.player_killed);
     }
-    // 2. Speak the player's name
-    await this.speak(playerName);
   }
 
-  // Modified: Plays generic audio first, then speaks the name
-  async announcePlayerExile(playerName: string): Promise<void> {
-    // 1. Play 'player_exiled' audio
+  // Plays only generic audio
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async announcePlayerExile(_playerName: string): Promise<void> {
     if (AUDIO_FILES.player_exiled) {
       await this.playAudio(AUDIO_FILES.player_exiled);
     }
-    // 2. Speak the player's name
-    await this.speak(playerName);
   }
 
-  async announceVoteResult(playerName: string, voteCount: number): Promise<void> {
-    await this.speak(`${playerName} received ${voteCount} votes.`);
+  // Deactivated
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async announceVoteResult(_playerName: string, _voteCount: number): Promise<void> {
+    return Promise.resolve();
   }
 
-  async announceCustom(text: string): Promise<void> {
-    await this.speak(text);
+  // Deactivated
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async announceCustom(_text: string): Promise<void> {
+    return Promise.resolve();
   }
 }
 

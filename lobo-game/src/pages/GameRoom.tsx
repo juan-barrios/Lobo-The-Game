@@ -181,14 +181,14 @@ export default function GameRoom() {
           // First tie -> Retry
           alert('Tie in votes! Revoting...');
           if (room.configuration.narratorEnabled && isCreator) {
-            narrator.speak('There is a tie in the votes. The village must vote again.');
+            narrator.announce('vote_tie_revote');
           }
           changePhase('voting');
         } else {
           // Second tie -> Cancel voting
           alert('Another tie! No one is exiled today.');
           if (room.configuration.narratorEnabled && isCreator) {
-            narrator.speak('The village is undecided again. No one will be exiled today.');
+            narrator.announce('vote_tie_no_exile');
           }
           changePhase('night');
         }
