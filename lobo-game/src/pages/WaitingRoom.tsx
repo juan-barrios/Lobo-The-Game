@@ -63,7 +63,7 @@ export default function WaitingRoom() {
     ? room.players.length 
     : room.players.length - 1;
   
-  const maxWerewolves = Math.max(1, Math.floor(playingPlayerCount / 3));
+  const maxWerewolves = Math.max(1, Math.floor(playingPlayerCount / 2));
 
   const handleCopyLink = async () => {
     try {

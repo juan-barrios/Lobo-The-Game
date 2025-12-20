@@ -70,6 +70,7 @@ export interface GameRoom {
   nightSubPhase?: NightSubPhase;
   round: number;
   votes: Vote[];
+  votingAttempt?: number;
   nightKillTarget?: string;
   witchHealUsed: boolean;
   witchKillUsed: boolean;
