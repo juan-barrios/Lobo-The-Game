@@ -3,6 +3,7 @@ import { ref, set, get, onValue, push, update, remove } from 'firebase/database'
 import { database } from '../firebase';
 import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType } from '../types/game';
 import { generateRoomCode, assignRoles } from '../utils/roles';
+import { isValidPlayerName, isValidRoomCode } from '../utils/validation';
 import { GameContext, type GameContextType } from './gameContextType';
 
 /**
@@ -242,6 +243,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
    * 3. Sets initial room state in Firebase.
    */
   const createRoom = useCallback(async (playerName: string): Promise<string | null> => {
+    if (!isValidPlayerName(playerName)) {
+      dispatch({ type: 'SET_ERROR', payload: 'Invalid player name' });
+      return null;
+    }
+
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       
@@ -313,6 +319,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
    * 2. Adds new player to the players list.
    */
   const joinRoom = useCallback(async (code: string, playerName: string): Promise<boolean> => {
+    if (!isValidRoomCode(code)) {
+      dispatch({ type: 'SET_ERROR', payload: 'Invalid room code' });
+      return false;
+    }
+
+    if (!isValidPlayerName(playerName)) {
+      dispatch({ type: 'SET_ERROR', payload: 'Invalid player name' });
+      return false;
+    }
+
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       
