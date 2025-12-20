@@ -99,6 +99,9 @@ export default function GameRoom() {
   // Narrator announcements (without role announcement)
   useEffect(() => {
     if (!room || !room.configuration.narratorEnabled) return;
+
+    // Only play audio on the creator's device
+    if (!isCreator) return;
     
     if (room.phase === 'night') {
       narrator.announce('night_falls');
@@ -108,7 +111,7 @@ export default function GameRoom() {
       narrator.announce('voting_starts');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.phase, room?.configuration.narratorEnabled]);
+  }, [room?.phase, room?.configuration.narratorEnabled, isCreator]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -142,7 +145,7 @@ export default function GameRoom() {
       // Process night kills if any
       if (room.nightKillTarget) {
         killPlayer(room.nightKillTarget);
-        if (room.configuration.narratorEnabled) {
+        if (room.configuration.narratorEnabled && isCreator) {
           const victim = room.players.find(p => p.id === room.nightKillTarget);
           if (victim) {
             narrator.announcePlayerDeath(victim.name);
@@ -177,15 +180,15 @@ export default function GameRoom() {
         if (attempt === 0) {
           // First tie -> Retry
           alert('Tie in votes! Revoting...');
-          if (room.configuration.narratorEnabled) {
-            narrator.speak('There is a tie in the votes. The village must vote again.');
+          if (room.configuration.narratorEnabled && isCreator) {
+            narrator.announce('vote_tie_revote');
           }
           changePhase('voting');
         } else {
           // Second tie -> Cancel voting
           alert('Another tie! No one is exiled today.');
-          if (room.configuration.narratorEnabled) {
-            narrator.speak('The village is undecided again. No one will be exiled today.');
+          if (room.configuration.narratorEnabled && isCreator) {
+            narrator.announce('vote_tie_no_exile');
           }
           changePhase('night');
         }
@@ -197,7 +200,7 @@ export default function GameRoom() {
       if (exiledPlayerId) {
         killPlayer(exiledPlayerId);
 
-        if (room.configuration.narratorEnabled) {
+        if (room.configuration.narratorEnabled && isCreator) {
           const exiled = room.players.find(p => p.id === exiledPlayerId);
           if (exiled) {
             narrator.announcePlayerExile(exiled.name);
