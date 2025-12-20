@@ -47,9 +47,9 @@ export default function WaitingRoom() {
 
   useEffect(() => {
     if (room?.phase === 'night' || room?.phase === 'day') {
-      navigate('/game');
+      navigate(`/game/${room.code}`);
     }
-  }, [room?.phase, navigate]);
+  }, [room?.phase, room?.code, navigate]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -57,7 +57,13 @@ export default function WaitingRoom() {
 
   const roomUrl = `${window.location.origin}/join/${room.code}`;
   const currentConfig: GameConfiguration = configDraft ?? room.configuration;
-  const maxWerewolves = Math.max(1, Math.floor(room.players.length / 3));
+  
+  // When narrator is OFF, admin doesn't play, so count actual playing players
+  const playingPlayerCount = currentConfig.narratorEnabled 
+    ? room.players.length 
+    : room.players.length - 1;
+  
+  const maxWerewolves = Math.max(1, Math.floor(playingPlayerCount / 3));
 
   const handleCopyLink = async () => {
     try {
@@ -78,8 +84,14 @@ export default function WaitingRoom() {
   };
 
   const handleStartGame = () => {
-    if (room.players.length < 4) {
-      alert('You need at least 4 players to start the game');
+    // When narrator is OFF, admin doesn't play, so we need one extra player
+    const minPlayers = currentConfig.narratorEnabled ? 4 : 5;
+    
+    if (room.players.length < minPlayers) {
+      const message = currentConfig.narratorEnabled 
+        ? 'You need at least 4 players to start the game'
+        : 'You need at least 5 players (4 playing + 1 narrator/host) to start the game when narrator is OFF';
+      alert(message);
       return;
     }
     startGame();
@@ -255,6 +267,13 @@ export default function WaitingRoom() {
                     {currentConfig.narratorEnabled ? 'ON' : 'OFF'}
                   </button>
                 </div>
+                {!currentConfig.narratorEnabled && (
+                  <div className="config-item narrator-info">
+                    <p style={{ fontSize: '0.9em', color: '#ffa500', margin: '0.5em 0' }}>
+                      ⚠️ When narrator is OFF, the host will act as the moderator and will NOT participate as a player.
+                    </p>
+                  </div>
+                )}
                 <div className="config-item">
                   <button className="btn-primary" onClick={handleSaveConfiguration}>
                     Save Configuration
@@ -266,9 +285,9 @@ export default function WaitingRoom() {
             <button
               className="btn-start"
               onClick={handleStartGame}
-              disabled={room.players.length < 4}
+              disabled={room.players.length < (currentConfig.narratorEnabled ? 4 : 5)}
             >
-              🎮 Start Game ({room.players.length}/4 minimum)
+              🎮 Start Game ({room.players.length}/{currentConfig.narratorEnabled ? 4 : 5} minimum)
             </button>
           </>
         ) : (

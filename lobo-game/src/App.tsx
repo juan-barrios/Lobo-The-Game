@@ -15,7 +15,7 @@ function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/join/:roomCode" element={<JoinRoom />} />
           <Route path="/room/:roomCode" element={<WaitingRoom />} />
-          <Route path="/game" element={<GameRoom />} />
+          <Route path="/game/:roomCode" element={<GameRoom />} />
           <Route path="/game-over" element={<GameOver />} />
         </Routes>
       </Router>

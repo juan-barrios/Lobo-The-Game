@@ -379,7 +379,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!state.room) return;
     
     try {
-      const playerIds = state.room.players.map(p => p.id);
+      // When narrator is OFF, admin acts as moderator and should not get a role
+      const narratorEnabled = state.room.configuration.narratorEnabled;
+      const adminId = state.room.creatorId;
+      
+      // Filter out admin if narrator is OFF
+      const playerIds = narratorEnabled 
+        ? state.room.players.map(p => p.id)
+        : state.room.players.filter(p => p.id !== adminId).map(p => p.id);
+      
       const roleAssignments = assignRoles(playerIds, {
         werewolfCount: state.room.configuration.werewolfCount,
         enabledRoles: state.room.configuration.enabledRoles,
@@ -389,9 +397,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const updates: Record<string, unknown> = {};
       state.room.players.forEach(p => {
         const role = roleAssignments.get(p.id);
-        updates[`rooms/${state.room!.code}/players/${p.id}/role`] = role;
-        updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
-        updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+        if (role !== undefined) {
+          // Player gets a role
+          updates[`rooms/${state.room!.code}/players/${p.id}/role`] = role;
+          updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
+          updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+        } else if (p.id === adminId && !narratorEnabled) {
+          // Admin when narrator is OFF - no role, acts as moderator
+          updates[`rooms/${state.room!.code}/players/${p.id}/role`] = null;
+          updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = false; // Not participating
+          updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+        } else {
+          // This should never happen - log error
+          console.error(`Player ${p.id} (${p.name}) was not assigned a role when they should have been`);
+        }
       });
       
       const hasCupid = state.room.configuration.enabledRoles.includes('cupid');
