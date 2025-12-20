@@ -5,6 +5,9 @@ import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhas
 import { generateRoomCode, assignRoles } from '../utils/roles';
 import { GameContext, type GameContextType } from './gameContextType';
 
+/**
+ * Internal state interface for the reducer.
+ */
 interface GameState {
   room: GameRoom | null;
   currentPlayer: Player | null;
@@ -12,6 +15,9 @@ interface GameState {
   error: string | null;
 }
 
+/**
+ * Reducer actions types.
+ */
 type GameAction =
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
@@ -20,6 +26,10 @@ type GameAction =
   | { type: 'UPDATE_ROOM'; payload: GameRoom }
   | { type: 'LEAVE_ROOM' };
 
+/**
+ * Raw data structure for a player as stored in Firebase Realtime Database.
+ * Needs to be mapped to the `Player` interface for use in the app.
+ */
 interface FirebasePlayerData {
   name: string;
   isAdmin: boolean;
@@ -38,21 +48,27 @@ const initialState: GameState = {
   error: null,
 };
 
-// SessionStorage for player info (persists across page refreshes)
+// SessionStorage keys for persistence
 const PLAYER_ID_KEY = 'lobo_player_id';
 const PLAYER_NAME_KEY = 'lobo_player_name';
 const ROOM_CODE_KEY = 'lobo_room_code';
 
+/**
+ * Saves player identification to SessionStorage to allow page refreshes without losing context.
+ */
 function savePlayerToSession(playerId: string, playerName: string, roomCode: string): void {
   try {
     sessionStorage.setItem(PLAYER_ID_KEY, playerId);
     sessionStorage.setItem(PLAYER_NAME_KEY, playerName);
     sessionStorage.setItem(ROOM_CODE_KEY, roomCode);
   } catch {
-    // Ignore storage errors
+    // Ignore storage errors (e.g., incognito mode restrictions)
   }
 }
 
+/**
+ * Retrieves player identification from SessionStorage.
+ */
 function loadPlayerFromSession(): { playerId: string; playerName: string; roomCode: string } | null {
   try {
     const playerId = sessionStorage.getItem(PLAYER_ID_KEY);
@@ -67,6 +83,9 @@ function loadPlayerFromSession(): { playerId: string; playerName: string; roomCo
   return null;
 }
 
+/**
+ * Clears player session data from storage.
+ */
 function clearPlayerSession(): void {
   try {
     sessionStorage.removeItem(PLAYER_ID_KEY);
@@ -77,6 +96,9 @@ function clearPlayerSession(): void {
   }
 }
 
+/**
+ * Reducer function to handle local state updates.
+ */
 function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'SET_LOADING':
@@ -103,21 +125,40 @@ function gameReducer(state: GameState, action: GameAction): GameState {
   }
 }
 
+/**
+ * GameProvider Component.
+ * Wraps the application to provide global game state and actions via Context.
+ * Manages Firebase listeners and synchronizes state.
+ */
 export function GameProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(gameReducer, initialState);
+
+  // Ref to store the unsubscribe function for the active Firebase listener
   const roomListenerRef = useRef<(() => void) | null>(null);
 
+  /**
+   * Sets up a real-time listener for a specific room code in Firebase.
+   * This ensures the UI updates instantly when any data in the room changes.
+   *
+   * @param roomCode - The room code to listen to.
+   * @param playerId - The ID of the current player (to extract their specific data).
+   */
   const attachRoomListener = useCallback((roomCode: string, playerId: string) => {
     if (!roomCode || !playerId) return;
 
+    // Clean up existing listener if any
     if (roomListenerRef.current) {
       roomListenerRef.current();
     }
 
     const roomRef = ref(database, `rooms/${roomCode}`);
+
+    // onValue triggers every time data at 'rooms/{roomCode}' changes
     const unsubscribe = onValue(roomRef, (snapshot) => {
       const roomData = snapshot.val();
+
       if (roomData) {
+        // Transform Firebase object structure (dictionary) into Array for React
         const playersArray = roomData.players
           ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
               id,
@@ -131,6 +172,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
             }))
           : [];
 
+        // Construct the GameRoom object from raw Firebase data
         const room: GameRoom = {
           id: roomData.id || roomCode,
           code: roomData.roomCode || roomCode,
@@ -159,11 +201,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
         dispatch({ type: 'SET_ROOM', payload: room });
 
+        // Identify the current user within the players list
         const currentPlayer = playersArray.find(p => p.id === playerId);
         if (currentPlayer) {
           dispatch({ type: 'SET_PLAYER', payload: currentPlayer });
         }
       } else {
+        // Room data doesn't exist (e.g., room deleted)
         dispatch({ type: 'SET_ROOM', payload: null });
         dispatch({ type: 'SET_PLAYER', payload: null });
         clearPlayerSession();
@@ -173,13 +217,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     roomListenerRef.current = unsubscribe;
   }, []);
 
-  // Restore player session on mount
+  /**
+   * Effect to restore session on page load/refresh.
+   * Checks sessionStorage and re-attaches the Firebase listener if valid data is found.
+   */
   useEffect(() => {
     const session = loadPlayerFromSession();
     if (session) {
       const { playerId, roomCode } = session;
       attachRoomListener(roomCode, playerId);
     }
+    // Cleanup listener on unmount
     return () => {
       if (roomListenerRef.current) {
         roomListenerRef.current();
@@ -187,26 +235,32 @@ export function GameProvider({ children }: { children: ReactNode }) {
     };
   }, [attachRoomListener]);
 
+  /**
+   * Creates a new game room.
+   * 1. Generates a unique room code.
+   * 2. Pushes the creator's player data.
+   * 3. Sets initial room state in Firebase.
+   */
   const createRoom = useCallback(async (playerName: string): Promise<string | null> => {
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       
-      // Generate unique player ID using Firebase push
+      // Use Firebase push to generate a time-based unique key for the player ID
       const tempRef = ref(database, 'temp');
       const playerPushRef = push(tempRef);
       const playerId = playerPushRef.key!;
       
-      // Generate unique room code
+      // Generate unique room code and verify availability
       let roomCode = generateRoomCode();
       let roomExists = true;
       
-      // Check if room code already exists
       while (roomExists) {
         const roomRef = ref(database, `rooms/${roomCode}`);
         const snapshot = await get(roomRef);
         if (!snapshot.exists()) {
           roomExists = false;
         } else {
+          // Collision detected, try again
           roomCode = generateRoomCode();
         }
       }
@@ -235,11 +289,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
         },
       };
       
-      // Save room to Firebase
+      // Persist to Firebase
       const roomRef = ref(database, `rooms/${roomCode}`);
       await set(roomRef, roomData);
       
-      // Save to session storage
+      // Initialize session and listener
       savePlayerToSession(playerId, playerName, roomCode);
       attachRoomListener(roomCode, playerId);
       
@@ -253,11 +307,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [attachRoomListener]);
 
+  /**
+   * Joins an existing room.
+   * 1. Validates room existence and 'lobby' status.
+   * 2. Adds new player to the players list.
+   */
   const joinRoom = useCallback(async (code: string, playerName: string): Promise<boolean> => {
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       
-      // Check if room exists
       const roomRef = ref(database, `rooms/${code}`);
       const snapshot = await get(roomRef);
       
@@ -269,18 +327,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
       
       const roomData = snapshot.val();
       
+      // Prevent joining if game has already started
       if (roomData.status !== 'lobby') {
         dispatch({ type: 'SET_ERROR', payload: 'Game already in progress' });
         dispatch({ type: 'SET_LOADING', payload: false });
         return false;
       }
       
-      // Generate unique player ID using Firebase push
+      // Generate unique player ID
       const tempRef = ref(database, 'temp');
       const playerPushRef = push(tempRef);
       const playerId = playerPushRef.key!;
       
-      // Add player to room
+      // Add player to room in Firebase
       const playerRef = ref(database, `rooms/${code}/players/${playerId}`);
       await set(playerRef, {
         name: playerName,
@@ -288,7 +347,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         joinedAt: Date.now(),
       });
       
-      // Save to session storage
+      // Initialize session and listener
       savePlayerToSession(playerId, playerName, code);
       attachRoomListener(code, playerId);
       
@@ -302,6 +361,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [attachRoomListener]);
 
+  /**
+   * Reads room data once. Helper for pre-validation.
+   */
   const getRoom = useCallback(async (code: string): Promise<GameRoom | null> => {
     try {
       const roomRef = ref(database, `rooms/${code}`);
@@ -313,7 +375,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       
       const roomData = snapshot.val();
       
-      // Convert players object to array
       const playersArray = roomData.players 
         ? Object.entries(roomData.players as Record<string, FirebasePlayerData>).map(([id, data]) => ({
             id,
@@ -357,13 +418,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /**
+   * Updates game settings (e.g., number of werewolves) in Firebase.
+   */
   const updateConfiguration = useCallback(async (config: Partial<GameConfiguration>) => {
     if (!state.room) return;
     
     try {
       const roomRef = ref(database, `rooms/${state.room.code}/settings`);
-      // Only include defined values to avoid Firebase error with undefined
       const updates: Record<string, unknown> = {};
+
+      // Update only provided fields
       if (config.werewolfCount !== undefined) updates.werewolfCount = config.werewolfCount;
       if (config.enabledRoles !== undefined) updates.enabledRoles = config.enabledRoles;
       if (config.voteAssistance !== undefined) updates.voteAssistance = config.voteAssistance;
@@ -376,15 +441,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Initializes the game:
+   * 1. Assigns roles randomly based on configuration.
+   * 2. Sets status to 'playing'.
+   * 3. Transitions to the first night phase.
+   */
   const startGame = useCallback(async () => {
     if (!state.room) return;
     
     try {
-      // When narrator is OFF, admin acts as moderator and should not get a role
       const narratorEnabled = state.room.configuration.narratorEnabled;
       const adminId = state.room.creatorId;
       
-      // Filter out admin if narrator is OFF
+      // If narrator is OFF, the admin is a non-playing moderator.
       const playerIds = narratorEnabled 
         ? state.room.players.map(p => p.id)
         : state.room.players.filter(p => p.id !== adminId).map(p => p.id);
@@ -394,30 +464,30 @@ export function GameProvider({ children }: { children: ReactNode }) {
         enabledRoles: state.room.configuration.enabledRoles,
       });
       
-      // Update each player with their role
+      // Batch update for all player roles
       const updates: Record<string, unknown> = {};
       state.room.players.forEach(p => {
         const role = roleAssignments.get(p.id);
         if (role !== undefined) {
-          // Player gets a role
           updates[`rooms/${state.room!.code}/players/${p.id}/role`] = role;
           updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
           updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
         } else if (p.id === adminId && !narratorEnabled) {
-          // Admin when narrator is OFF - no role, acts as moderator
+          // Admin becomes moderator
           updates[`rooms/${state.room!.code}/players/${p.id}/role`] = null;
-          updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = false; // Not participating
+          updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = false;
           updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
         } else {
-          // This should never happen - log error
-          console.error(`Player ${p.id} (${p.name}) was not assigned a role when they should have been`);
+          console.error(`Player ${p.id} (${p.name}) was not assigned a role.`);
         }
       });
       
       const hasCupid = state.room.configuration.enabledRoles.includes('cupid');
       
+      // Set initial game state
       updates[`rooms/${state.room.code}/status`] = 'playing';
       updates[`rooms/${state.room.code}/phase`] = 'night';
+      // If Cupid is present, they wake up first; otherwise Seer
       updates[`rooms/${state.room.code}/nightSubPhase`] = hasCupid ? 'cupid' : 'seer';
       updates[`rooms/${state.room.code}/round`] = 1;
       
@@ -428,11 +498,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Handles transitions between Day, Night, and Voting phases.
+   * Also resets voting data when entering the voting phase.
+   */
   const changePhase = useCallback(async (phase: GamePhase) => {
     if (!state.room) return;
     
     try {
       const updates: Record<string, unknown> = {};
+      // Increment round only when night starts
       const newRound = phase === 'night' ? state.room.round + 1 : state.room.round;
       const roomCode = state.room.code;
       
@@ -440,21 +515,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${roomCode}/round`] = newRound;
       
       if (phase === 'voting') {
-        // If we are already in voting, this is a retry
+        // Handle Voting Logic:
+        // If we transition to 'voting' while ALREADY in 'voting', it implies a Tie/Revote.
         const currentAttempt = state.room.phase === 'voting' ? (state.room.votingAttempt || 0) : 0;
-        // If we are coming from day, it's the first attempt (0).
-        // If we call changePhase('voting') while in 'voting', it means retry, so increment.
         const nextAttempt = state.room.phase === 'voting' ? currentAttempt + 1 : 0;
 
         updates[`rooms/${roomCode}/votingAttempt`] = nextAttempt;
-        updates[`rooms/${roomCode}/votes`] = [];
+        updates[`rooms/${roomCode}/votes`] = []; // Clear previous votes
 
+        // Reset player vote status
         state.room.players.forEach(p => {
           updates[`rooms/${roomCode}/players/${p.id}/hasVoted`] = false;
           updates[`rooms/${roomCode}/players/${p.id}/votedFor`] = null;
         });
       } else {
-        // Reset attempt count when leaving voting
+        // Reset voting attempts when leaving voting phase
         updates[`rooms/${roomCode}/votingAttempt`] = 0;
       }
       
@@ -465,6 +540,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Updates the night sub-phase (e.g., used by the moderator or automated logic to wake specific roles).
+   */
   const setNightSubPhase = useCallback(async (subPhase: NightSubPhase) => {
     if (!state.room) return;
     
@@ -477,6 +555,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Submits a vote (Day) or Action (Night) to Firebase.
+   */
   const submitVote = useCallback(async (targetId: string) => {
     if (!state.currentPlayer || !state.room) return;
     
@@ -489,10 +570,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       };
       
       const updates: Record<string, unknown> = {};
+      // Mark player as having voted
       updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/hasVoted`] = true;
       updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/votedFor`] = targetId;
       
-      // Use push to generate a unique key for the vote to avoid race conditions
+      // Add vote to the votes collection using push() for a unique ID
       const votesRef = ref(database, `rooms/${state.room.code}/votes`);
       const newVoteRef = push(votesRef);
       updates[`rooms/${state.room.code}/votes/${newVoteRef.key}`] = vote;
@@ -504,6 +586,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.currentPlayer, state.room]);
 
+  /**
+   * Kills a player and handles the chain reaction for Lovers.
+   */
   const killPlayer = useCallback(async (playerId: string) => {
     if (!state.room) return;
     
@@ -511,6 +596,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const killedPlayer = state.room.players.find(p => p.id === playerId);
       const playersToKill = [playerId];
       
+      // If the player is a lover, their partner must also die
       if (killedPlayer?.loverId) {
         playersToKill.push(killedPlayer.loverId);
       }
@@ -519,6 +605,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       playersToKill.forEach(pid => {
         updates[`rooms/${state.room!.code}/players/${pid}/isAlive`] = false;
       });
+      // Track last killed for UI announcements
       updates[`rooms/${state.room.code}/lastKilledPlayer`] = playerId;
       
       await update(ref(database), updates);
@@ -528,6 +615,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Sets the game state to 'finished' and records the winners.
+   */
   const endGame = useCallback(async (winner: 'werewolves' | 'villagers' | 'lovers') => {
     if (!state.room) return;
     
@@ -543,6 +633,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Resets the game to 'lobby' state to play again.
+   * Cleans up all round-specific data but keeps players in the room.
+   */
   const resetGame = useCallback(async () => {
     if (!state.room) return;
     
@@ -561,6 +655,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${state.room.code}/lastKilledPlayer`] = null;
       updates[`rooms/${state.room.code}/winners`] = null;
       
+      // Reset individual player states
       state.room.players.forEach(p => {
         updates[`rooms/${state.room!.code}/players/${p.id}/role`] = null;
         updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
@@ -576,6 +671,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
+  /**
+   * Removes a player from the room (e.g., closing the tab or explicit leave).
+   */
   const leaveRoom = useCallback(async () => {
     if (!state.room || !state.currentPlayer) return;
     
@@ -584,6 +682,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       await remove(playerRef);
       
       dispatch({ type: 'LEAVE_ROOM' });
+      // Clean up listener
       if (roomListenerRef.current) {
         roomListenerRef.current();
         roomListenerRef.current = null;
