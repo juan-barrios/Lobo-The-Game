@@ -299,7 +299,7 @@ export default function GameRoom() {
         </div>
       )}
 
-      {!currentPlayer.isAlive && (
+      {!currentPlayer.isAlive && !isModeratorMode && (
         <div className="dead-message">
           <span className="dead-icon">👻</span>
           <p>You have been eliminated</p>
