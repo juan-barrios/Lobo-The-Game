@@ -146,6 +146,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           nightSubPhase: roomData.nightSubPhase,
           round: roomData.round || 0,
           votes: roomData.votes ? Object.values(roomData.votes) : [],
+          votingAttempt: roomData.votingAttempt || 0,
           witchHealUsed: roomData.witchHealUsed || false,
           witchKillUsed: roomData.witchKillUsed || false,
           witchKillTarget: roomData.witchKillTarget,
@@ -439,11 +440,22 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${roomCode}/round`] = newRound;
       
       if (phase === 'voting') {
+        // If we are already in voting, this is a retry
+        const currentAttempt = state.room.phase === 'voting' ? (state.room.votingAttempt || 0) : 0;
+        // If we are coming from day, it's the first attempt (0).
+        // If we call changePhase('voting') while in 'voting', it means retry, so increment.
+        const nextAttempt = state.room.phase === 'voting' ? currentAttempt + 1 : 0;
+
+        updates[`rooms/${roomCode}/votingAttempt`] = nextAttempt;
         updates[`rooms/${roomCode}/votes`] = [];
+
         state.room.players.forEach(p => {
           updates[`rooms/${roomCode}/players/${p.id}/hasVoted`] = false;
           updates[`rooms/${roomCode}/players/${p.id}/votedFor`] = null;
         });
+      } else {
+        // Reset attempt count when leaving voting
+        updates[`rooms/${roomCode}/votingAttempt`] = 0;
       }
       
       await update(ref(database), updates);

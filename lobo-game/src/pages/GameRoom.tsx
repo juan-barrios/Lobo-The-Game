@@ -25,6 +25,34 @@ export default function GameRoom() {
   const [showPlayerList, setShowPlayerList] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [showEndGameConfirm, setShowEndGameConfirm] = useState(false);
+  const [showExileAnimation, setShowExileAnimation] = useState(false);
+  const [exiledPlayerForAnim, setExiledPlayerForAnim] = useState<Player | null>(null);
+  const [prevLastKilledPlayer, setPrevLastKilledPlayer] = useState<string | null>(null);
+
+  // Track lastKilledPlayer changes to trigger animation
+  useEffect(() => {
+    if (!room) return;
+
+    if (room.lastKilledPlayer !== prevLastKilledPlayer) {
+      // Only show animation if we are in voting phase (exile)
+      // and a new player was killed.
+      if (room.phase === 'voting' && room.lastKilledPlayer) {
+        const exiledPlayer = room.players.find(p => p.id === room.lastKilledPlayer);
+        if (exiledPlayer) {
+          setExiledPlayerForAnim(exiledPlayer);
+          setShowExileAnimation(true);
+
+          // Auto hide after animation (5s)
+          const timer = setTimeout(() => {
+            setShowExileAnimation(false);
+            setExiledPlayerForAnim(null);
+          }, 5000);
+          return () => clearTimeout(timer);
+        }
+      }
+      setPrevLastKilledPlayer(room.lastKilledPlayer || null);
+    }
+  }, [room?.lastKilledPlayer, room?.phase, room?.players, prevLastKilledPlayer]);
 
   useEffect(() => {
     if (!room || !currentPlayer) {
@@ -132,37 +160,74 @@ export default function GameRoom() {
       });
 
       let maxVotes = 0;
-      let exiledPlayerId: string | null = null;
+      let candidates: string[] = [];
+
       voteCount.forEach((count, playerId) => {
         if (count > maxVotes) {
           maxVotes = count;
-          exiledPlayerId = playerId;
+          candidates = [playerId];
+        } else if (count === maxVotes) {
+          candidates.push(playerId);
         }
       });
 
+      // Handle Tie
+      if (candidates.length > 1) {
+        const attempt = room.votingAttempt || 0;
+        if (attempt === 0) {
+          // First tie -> Retry
+          alert('Tie in votes! Revoting...');
+          if (room.configuration.narratorEnabled) {
+            narrator.speak('There is a tie in the votes. The village must vote again.');
+          }
+          changePhase('voting');
+        } else {
+          // Second tie -> Cancel voting
+          alert('Another tie! No one is exiled today.');
+          if (room.configuration.narratorEnabled) {
+            narrator.speak('The village is undecided again. No one will be exiled today.');
+          }
+          changePhase('night');
+        }
+        return;
+      }
+
+      const exiledPlayerId = candidates.length === 1 ? candidates[0] : null;
+
       if (exiledPlayerId) {
         killPlayer(exiledPlayerId);
+
         if (room.configuration.narratorEnabled) {
           const exiled = room.players.find(p => p.id === exiledPlayerId);
           if (exiled) {
             narrator.announcePlayerExile(exiled.name);
           }
         }
-      }
 
-      // Check win conditions
-      const remainingWolves = room.players.filter(
-        p => p.isAlive && p.role === 'werewolf' && p.id !== exiledPlayerId
-      ).length;
-      const remainingVillagers = room.players.filter(
-        p => p.isAlive && p.role !== 'werewolf' && p.id !== exiledPlayerId
-      ).length;
+        // Wait for animation before checking win condition / changing phase
+        setTimeout(() => {
+          // Check win conditions
+          // Note: room.players might not be updated immediately in this closure,
+          // but killPlayer sends update to Firebase.
+          // We can use the current room.players but manually filter out the exiled one.
 
-      if (remainingWolves === 0) {
-        endGame('villagers');
-      } else if (remainingWolves >= remainingVillagers) {
-        endGame('werewolves');
+          const remainingWolves = room.players.filter(
+            p => p.isAlive && p.role === 'werewolf' && p.id !== exiledPlayerId
+          ).length;
+          const remainingVillagers = room.players.filter(
+            p => p.isAlive && p.role !== 'werewolf' && p.id !== exiledPlayerId
+          ).length;
+
+          if (remainingWolves === 0) {
+            endGame('villagers');
+          } else if (remainingWolves >= remainingVillagers) {
+            endGame('werewolves');
+          } else {
+            changePhase('night');
+          }
+        }, 5000); // Wait 5 seconds for animation
       } else {
+        // No votes cast? Or empty vote? Just go to night
         changePhase('night');
       }
     }
@@ -259,6 +324,11 @@ export default function GameRoom() {
       {isVoting && currentPlayer.isAlive && !isModeratorMode && (
         <div className="voting-content">
           <h3>🗳️ Vote to Exile</h3>
+          {(room.votingAttempt || 0) > 0 && (
+            <div className="revote-badge">
+              ⚠️ Revote (Tie)
+            </div>
+          )}
           <p>Choose who you think is a werewolf:</p>
           <div className="vote-list">
             {alivePlayers
@@ -439,6 +509,27 @@ export default function GameRoom() {
             </div>
             <p className="role-reveal-desc">{playerRole.description}</p>
             <div className="role-reveal-hint">Tap anywhere to continue</div>
+          </div>
+        </div>
+      )}
+
+      {/* Exile Animation Overlay */}
+      {showExileAnimation && exiledPlayerForAnim && (
+        <div className="role-reveal-overlay">
+          <div className="role-reveal-card">
+            <div className="role-reveal-title" style={{ color: '#ff6b6b' }}>Exiled</div>
+            <div className="role-reveal-emoji">
+               {exiledPlayerForAnim.role ? getRole(exiledPlayerForAnim.role).emoji : '👻'}
+            </div>
+            <div className="role-reveal-name">{exiledPlayerForAnim.name}</div>
+            {exiledPlayerForAnim.role && (
+              <div className={`role-reveal-team ${getRole(exiledPlayerForAnim.role).team}`}>
+                {getRole(exiledPlayerForAnim.role).name}
+              </div>
+            )}
+            <p className="role-reveal-desc">
+              The village has spoken. {exiledPlayerForAnim.name} is exiled.
+            </p>
           </div>
         </div>
       )}
