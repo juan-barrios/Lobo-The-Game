@@ -94,6 +94,14 @@ export interface GameContextType extends GameState {
   submitVote: (targetId: string) => Promise<void>;
 
   /**
+   * Links two players as lovers (Cupid's action).
+   *
+   * @param player1Id - The ID of the first player.
+   * @param player2Id - The ID of the second player.
+   */
+  linkLovers: (player1Id: string, player2Id: string) => Promise<void>;
+
+  /**
    * Marks a player as dead in the database.
    * Also handles "Lover" death logic (if one dies, the other follows).
    *
