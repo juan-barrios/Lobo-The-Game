@@ -329,7 +329,7 @@ export default function GameRoom() {
           ) :
 
           /* WEREWOLF VIEW */
-          (isWerewolf && (room.nightSubPhase === 'werewolves' || (!room.configuration.narratorEnabled && room.nightSubPhase === 'werewolves') || (room.configuration.narratorEnabled && !room.nightSubPhase))) ? (
+          (isWerewolf && (room.nightSubPhase === 'werewolves' || (room.configuration.narratorEnabled && !room.nightSubPhase))) ? (
             // Note: If Narrator ON and nightSubPhase is undefined (legacy), default to show Werewolf UI if it's night?
             // Or assume updated logic sets subphase. We updated changePhase to set subPhase.
             // So we can rely on nightSubPhase === 'werewolves'.
