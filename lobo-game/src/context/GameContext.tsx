@@ -3,6 +3,7 @@ import { ref, set, get, onValue, push, update, remove } from 'firebase/database'
 import { database } from '../firebase';
 import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType } from '../types/game';
 import { generateRoomCode, assignRoles } from '../utils/roles';
+import { getNextNightSubPhase } from '../utils/gameLogic';
 import { GameContext, type GameContextType } from './gameContextType';
 
 /**
@@ -528,6 +529,23 @@ export function GameProvider({ children }: { children: ReactNode }) {
           updates[`rooms/${roomCode}/players/${p.id}/hasVoted`] = false;
           updates[`rooms/${roomCode}/players/${p.id}/votedFor`] = null;
         });
+      } else if (phase === 'night') {
+        // Initialize night phase
+        const { nextSubPhase } = getNextNightSubPhase(
+          null,
+          newRound,
+          state.room.configuration.enabledRoles
+        );
+        updates[`rooms/${roomCode}/nightSubPhase`] = nextSubPhase;
+
+        // Reset votes for night
+        state.room.players.forEach(p => {
+          updates[`rooms/${roomCode}/players/${p.id}/hasVoted`] = false;
+          updates[`rooms/${roomCode}/players/${p.id}/votedFor`] = null;
+        });
+
+        // Also reset voting attempts when entering night
+        updates[`rooms/${roomCode}/votingAttempt`] = 0;
       } else {
         // Reset voting attempts when leaving voting phase
         updates[`rooms/${roomCode}/votingAttempt`] = 0;
@@ -539,6 +557,38 @@ export function GameProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_ERROR', payload: 'Failed to change phase' });
     }
   }, [state.room]);
+
+  /**
+   * Advances the night sub-phase or transitions to Day if night ends.
+   */
+  const advanceNightStage = useCallback(async () => {
+    if (!state.room || state.room.phase !== 'night') return;
+
+    const { nextSubPhase, isEnd } = getNextNightSubPhase(
+      state.room.nightSubPhase,
+      state.room.round,
+      state.room.configuration.enabledRoles
+    );
+
+    if (isEnd) {
+      // Process night kills if any before waking up
+      if (state.room.nightKillTarget) {
+        await killPlayer(state.room.nightKillTarget);
+      }
+      await changePhase('day');
+    } else {
+      const updates: Record<string, unknown> = {};
+      updates[`rooms/${state.room.code}/nightSubPhase`] = nextSubPhase;
+
+      // Reset player vote status for the new sub-phase (so next role can act)
+      state.room.players.forEach(p => {
+        updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+        updates[`rooms/${state.room!.code}/players/${p.id}/votedFor`] = null;
+      });
+
+      await update(ref(database), updates);
+    }
+  }, [state.room, changePhase]);
 
   /**
    * Updates the night sub-phase (e.g., used by the moderator or automated logic to wake specific roles).
@@ -704,6 +754,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     startGame,
     changePhase,
     setNightSubPhase,
+    advanceNightStage,
     submitVote,
     killPlayer,
     endGame,

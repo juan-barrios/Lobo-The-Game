@@ -81,6 +81,11 @@ export interface GameContextType extends GameState {
   setNightSubPhase: (subPhase: NightSubPhase) => Promise<void>;
 
   /**
+   * Advances the night sub-phase (e.g. from Seer to Werewolves) or ends Night.
+   */
+  advanceNightStage: () => Promise<void>;
+
+  /**
    * Submits a vote or action target for the current player.
    * Used for both day voting (exile) and night actions (werewolf kill, seer check).
    *
