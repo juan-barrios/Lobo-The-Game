@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { getRole } from '../utils/roles';
@@ -15,6 +15,7 @@ export default function GameRoom() {
     currentPlayer,
     isCreator,
     changePhase,
+    advanceNightStage,
     submitVote,
     killPlayer,
     endGame,
@@ -28,6 +29,22 @@ export default function GameRoom() {
   const [showExileAnimation, setShowExileAnimation] = useState(false);
   const [exiledPlayerForAnim, setExiledPlayerForAnim] = useState<Player | null>(null);
   const [prevLastKilledPlayer, setPrevLastKilledPlayer] = useState<string | null>(null);
+  const [seerKnownRoles, setSeerKnownRoles] = useState<Record<string, string>>({});
+  const [newlyRevealedRole, setNewlyRevealedRole] = useState<{name: string, roleName: string} | null>(null);
+
+  // Load Seer's known roles from storage
+  useEffect(() => {
+    if (room && currentPlayer?.role === 'seer') {
+      try {
+        const stored = localStorage.getItem(`lobo_known_roles_${room.code}`);
+        if (stored) {
+          setSeerKnownRoles(JSON.parse(stored));
+        }
+      } catch (e) {
+        console.error('Failed to load known roles', e);
+      }
+    }
+  }, [room?.code, currentPlayer?.role]);
 
   // Track lastKilledPlayer changes to trigger animation
   useEffect(() => {
@@ -96,22 +113,40 @@ export default function GameRoom() {
     }
   }, [room, currentPlayer, hasShownRoleReveal]);
 
-  // Narrator announcements (without role announcement)
+  // Clear Seer known roles when a new game starts (Lobby)
   useEffect(() => {
-    if (!room || !room.configuration.narratorEnabled) return;
-
-    // Only play audio on the creator's device
-    if (!isCreator) return;
-    
-    if (room.phase === 'night') {
-      narrator.announce('night_falls');
-    } else if (room.phase === 'day') {
-      narrator.announce('village_wakes');
-    } else if (room.phase === 'voting') {
-      narrator.announce('voting_starts');
+    if (room?.phase === 'waiting') {
+      localStorage.removeItem(`lobo_known_roles_${room.code}`);
+      setSeerKnownRoles({});
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.phase, room?.configuration.narratorEnabled, isCreator]);
+  }, [room?.phase, room?.code]);
+
+  // Unified Narrator Logic with Refs to track changes
+  const prevPhase = useRef<string>(room?.phase || '');
+  const prevSubPhase = useRef<string>(room?.nightSubPhase || '');
+
+  useEffect(() => {
+    if (!room || !room.configuration.narratorEnabled || !isCreator) return;
+
+    // Phase Changes
+    if (room.phase !== prevPhase.current) {
+      if (room.phase === 'night') narrator.announce('night_falls');
+      if (room.phase === 'day') narrator.announce('village_wakes');
+      if (room.phase === 'voting') narrator.announce('voting_starts');
+      prevPhase.current = room.phase;
+    }
+
+    // Sub-phase Changes (Only during Night)
+    if (room.phase === 'night' && room.nightSubPhase !== prevSubPhase.current) {
+       const sub = room.nightSubPhase;
+       if (sub === 'cupid') narrator.announce('cupid_wakes');
+       if (sub === 'seer') narrator.announce('seer_wakes');
+       if (sub === 'werewolves') narrator.announce('werewolves_wake');
+       if (sub === 'witch') narrator.announce('witch_wakes');
+
+       prevSubPhase.current = sub || '';
+    }
+  }, [room?.phase, room?.nightSubPhase, room?.configuration.narratorEnabled, isCreator]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -142,17 +177,9 @@ export default function GameRoom() {
 
   const handlePhaseChange = () => {
     if (room.phase === 'night') {
-      // Process night kills if any
-      if (room.nightKillTarget) {
-        killPlayer(room.nightKillTarget);
-        if (room.configuration.narratorEnabled && isCreator) {
-          const victim = room.players.find(p => p.id === room.nightKillTarget);
-          if (victim) {
-            narrator.announcePlayerDeath(victim.name);
-          }
-        }
-      }
-      changePhase('day');
+      // Unified Logic: Always step through sub-phases.
+      // GameContext handles death logic on transition to Day.
+      advanceNightStage();
     } else if (room.phase === 'day') {
       changePhase('voting');
     } else if (room.phase === 'voting') {
@@ -250,8 +277,31 @@ export default function GameRoom() {
     }
   };
 
+  const handleSeerAction = (targetId: string) => {
+    if (currentPlayer.role === 'seer' && isNight && !currentPlayer.hasVoted) {
+      const targetPlayer = room.players.find(p => p.id === targetId);
+      if (targetPlayer && targetPlayer.role) {
+        // Reveal role
+        const roleName = getRole(targetPlayer.role).name;
+        setNewlyRevealedRole({ name: targetPlayer.name, roleName });
+
+        // Save to state and storage
+        const newKnown = { ...seerKnownRoles, [targetId]: targetPlayer.role };
+        setSeerKnownRoles(newKnown);
+        localStorage.setItem(`lobo_known_roles_${room.code}`, JSON.stringify(newKnown));
+
+        submitVote(targetId); // Mark action as done
+      }
+    }
+  };
+
   const getPhaseDisplay = () => {
-    if (isNight) return { icon: '🌙', text: 'Night Phase', class: 'night' };
+    if (isNight) {
+        if (!room.configuration.narratorEnabled && room.nightSubPhase) {
+            return { icon: '🌙', text: `Night: ${room.nightSubPhase.toUpperCase()}`, class: 'night' };
+        }
+        return { icon: '🌙', text: 'Night Phase', class: 'night' };
+    }
     if (isDay) return { icon: '☀️', text: 'Day Phase', class: 'day' };
     if (isVoting) return { icon: '🗳️', text: 'Voting Phase', class: 'voting' };
     return { icon: '⏳', text: 'Waiting...', class: '' };
@@ -269,13 +319,20 @@ export default function GameRoom() {
 
       {isNight && (
         <div className="night-content">
+          {/* MODERATOR VIEW */}
           {isModeratorMode ? (
             <div className="moderator-message">
               <span className="moderator-icon">👁️</span>
-              <p>You are observing as moderator</p>
-              <p className="hint">Wait for the night to pass.</p>
+              <p>Moderator Control</p>
+              <p className="hint">Current Sub-phase: {room.nightSubPhase || 'None'}</p>
             </div>
-          ) : isWerewolf ? (
+          ) :
+
+          /* WEREWOLF VIEW */
+          (isWerewolf && (room.nightSubPhase === 'werewolves' || (!room.configuration.narratorEnabled && room.nightSubPhase === 'werewolves') || (room.configuration.narratorEnabled && !room.nightSubPhase))) ? (
+            // Note: If Narrator ON and nightSubPhase is undefined (legacy), default to show Werewolf UI if it's night?
+            // Or assume updated logic sets subphase. We updated changePhase to set subPhase.
+            // So we can rely on nightSubPhase === 'werewolves'.
             <div className="werewolf-action">
               <h3>🐺 Werewolf Action</h3>
               <p>Choose a villager to eliminate:</p>
@@ -297,11 +354,43 @@ export default function GameRoom() {
                 <p className="vote-submitted">✓ Vote submitted</p>
               )}
             </div>
-          ) : (
+          ) :
+
+          /* SEER VIEW */
+          (currentPlayer.role === 'seer' && room.nightSubPhase === 'seer') ? (
+            <div className="seer-action">
+              <h3>🔮 Seer Action</h3>
+              <p>Select a player to reveal their role:</p>
+              <div className="target-list">
+                {alivePlayers
+                  .filter(p => p.id !== currentPlayer.id)
+                  .map(player => (
+                    <button
+                      key={player.id}
+                      className={`target-btn ${seerKnownRoles[player.id] ? 'known' : ''}`}
+                      onClick={() => handleSeerAction(player.id)}
+                      disabled={currentPlayer.hasVoted}
+                    >
+                      {seerKnownRoles[player.id] ? (
+                         <span>{getRole(seerKnownRoles[player.id] as any).emoji} {player.name}</span>
+                      ) : (
+                         <span>👤 {player.name}</span>
+                      )}
+                    </button>
+                  ))}
+              </div>
+               {currentPlayer.hasVoted && (
+                <p className="vote-submitted">✓ Vision received</p>
+              )}
+            </div>
+          ) :
+
+          /* SLEEPING VIEW */
+          (
             <div className="sleep-message">
               <span className="sleep-icon">😴</span>
               <p>The village is asleep...</p>
-              <p className="hint">Wait for the night to pass.</p>
+              <p className="hint">Wait for your turn...</p>
             </div>
           )}
         </div>
@@ -383,9 +472,11 @@ export default function GameRoom() {
       {isCreator && (
         <div className="creator-controls">
           <button className="btn-phase" onClick={handlePhaseChange}>
-            {isNight && '☀️ Advance to Day'}
-            {isDay && '🗳️ Start Voting'}
-            {isVoting && '🌙 End Day'}
+            {isNight
+              ? (room.configuration.narratorEnabled ? '☀️ Advance to Day' : `➡️ Next (${room.nightSubPhase || 'Start'})`)
+              : isDay ? '🗳️ Start Voting'
+              : '🌙 End Day'
+            }
           </button>
           <button
             className="btn-player-list"
@@ -516,6 +607,23 @@ export default function GameRoom() {
         </div>
       )}
 
+      {/* Seer Reveal Overlay */}
+      {newlyRevealedRole && (
+        <div className="role-reveal-overlay" onClick={() => setNewlyRevealedRole(null)}>
+          <div className="role-reveal-card">
+            <div className="role-reveal-title">Vision Revealed</div>
+            <div className="role-reveal-name">{newlyRevealedRole.name}</div>
+            <p>is a</p>
+            <div className="role-reveal-emoji" style={{ fontSize: '3rem' }}>
+              {/* Find role emoji by name if possible, or generic */}
+              🔮
+            </div>
+            <div className="role-reveal-name">{newlyRevealedRole.roleName}</div>
+            <div className="role-reveal-hint">Tap to close</div>
+          </div>
+        </div>
+      )}
+
       {/* Exile Animation Overlay */}
       {showExileAnimation && exiledPlayerForAnim && (
         <div className="role-reveal-overlay">
@@ -543,8 +651,12 @@ export default function GameRoom() {
     const role = player.role ? getRole(player.role) : null;
     // Check if this player is the moderator
     const isPlayerModerator = isModerator(player);
-    // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role
-    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id;
+
+    // Check if Seer knows this role
+    const isKnownBySeer = currentPlayer?.role === 'seer' && seerKnownRoles[player.id];
+
+    // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role or if known by Seer
+    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id || isKnownBySeer;
     
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
