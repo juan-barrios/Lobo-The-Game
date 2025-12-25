@@ -69,8 +69,9 @@ export interface GameContextType extends GameState {
    * Resets necessary round data (like votes) depending on the transition.
    *
    * @param phase - The target phase to transition to.
+   * @param forceVotingType - Optional override for the voting type (e.g. force 'exile' after election).
    */
-  changePhase: (phase: GamePhase) => Promise<void>;
+  changePhase: (phase: GamePhase, forceVotingType?: 'sheriff' | 'exile') => Promise<void>;
 
   /**
    * Sets the specific sub-phase during the night (e.g., 'seer', 'werewolf', 'witch').
@@ -141,6 +142,13 @@ export interface GameContextType extends GameState {
    * Derived helper for UI logic.
    */
   isCreator: boolean;
+
+  /**
+   * Sets a player as the Sheriff.
+   *
+   * @param playerId - The ID of the player to become Sheriff.
+   */
+  setSheriff: (playerId: string) => Promise<void>;
 }
 
 export const GameContext = createContext<GameContextType | null>(null);

@@ -20,6 +20,7 @@ export default function GameRoom() {
     linkLovers,
     killPlayer,
     endGame,
+    setSheriff,
   } = useGame();
   const [showRoleReveal, setShowRoleReveal] = useState(false);
   const [hasShownRoleReveal, setHasShownRoleReveal] = useState(false);
@@ -133,7 +134,18 @@ export default function GameRoom() {
     // Phase Changes
     if (room.phase !== prevPhase.current) {
       if (room.phase === 'night') narrator.announce('night_falls');
-      if (room.phase === 'day') narrator.announce('village_wakes');
+      if (room.phase === 'day') {
+        narrator.announce('village_wakes');
+        if (room.votingType === 'sheriff') {
+          setTimeout(() => {
+            if (room.round === 1) {
+              narrator.announce('sheriff_election_start');
+            } else {
+              narrator.announce('sheriff_died_election_start');
+            }
+          }, 2000); // Slight delay after village wakes
+        }
+      }
       if (room.phase === 'voting') narrator.announce('voting_starts');
       prevPhase.current = room.phase;
     }
@@ -185,10 +197,20 @@ export default function GameRoom() {
     } else if (room.phase === 'day') {
       changePhase('voting');
     } else if (room.phase === 'voting') {
-      // Count votes and exile player
+      // Calculate Votes
       const voteCount = new Map<string, number>();
+      const isSheriffElection = room.votingType === 'sheriff';
+
       room.votes.forEach(vote => {
-        voteCount.set(vote.targetId, (voteCount.get(vote.targetId) ?? 0) + 1);
+        let weight = 1;
+        // Apply Sheriff x2 weight only during Exile votes
+        if (!isSheriffElection) {
+           const voter = room.players.find(p => p.id === vote.voterId);
+           if (voter && voter.isSheriff) {
+             weight = 2;
+           }
+        }
+        voteCount.set(vote.targetId, (voteCount.get(vote.targetId) ?? 0) + weight);
       });
 
       let maxVotes = 0;
@@ -206,61 +228,102 @@ export default function GameRoom() {
       // Handle Tie
       if (candidates.length > 1) {
         const attempt = room.votingAttempt || 0;
-        if (attempt === 0) {
-          // First tie -> Retry
-          alert('Tie in votes! Revoting...');
-          if (room.configuration.narratorEnabled && isCreator) {
-            narrator.announce('vote_tie_revote');
-          }
-          changePhase('voting');
-        } else {
-          // Second tie -> Cancel voting
-          alert('Another tie! No one is exiled today.');
-          if (room.configuration.narratorEnabled && isCreator) {
-            narrator.announce('vote_tie_no_exile');
-          }
-          changePhase('night');
+
+        // Sheriff Tie Rules: Tie 1 & 2 -> Revote; Tie 3 -> Random
+        if (isSheriffElection) {
+           if (attempt < 2) {
+             alert('Tie in Sheriff Election! Revoting...');
+             if (room.configuration.narratorEnabled && isCreator) {
+               narrator.announce('vote_tie_revote');
+             }
+             changePhase('voting');
+             return;
+           } else {
+             // Randomly select one
+             const winnerId = candidates[Math.floor(Math.random() * candidates.length)];
+             candidates = [winnerId];
+             alert('Election deadlock! A Sheriff has been randomly selected.');
+             // Proceed with winnerId as if elected
+           }
         }
-        return;
+        // Exile Tie Rules: Tie 1 -> Revote; Tie 2 -> No Exile
+        else {
+          if (attempt === 0) {
+            alert('Tie in votes! Revoting...');
+            if (room.configuration.narratorEnabled && isCreator) {
+              narrator.announce('vote_tie_revote');
+            }
+            changePhase('voting');
+            return;
+          } else {
+            alert('Another tie! No one is exiled today.');
+            if (room.configuration.narratorEnabled && isCreator) {
+              narrator.announce('vote_tie_no_exile');
+            }
+            changePhase('night');
+            return;
+          }
+        }
       }
 
-      const exiledPlayerId = candidates.length === 1 ? candidates[0] : null;
+      const winnerId = candidates.length === 1 ? candidates[0] : null;
 
-      if (exiledPlayerId) {
-        killPlayer(exiledPlayerId);
-
-        if (room.configuration.narratorEnabled && isCreator) {
-          const exiled = room.players.find(p => p.id === exiledPlayerId);
-          if (exiled) {
-            narrator.announcePlayerExile(exiled.name);
+      if (winnerId) {
+        if (isSheriffElection) {
+          // Handle Sheriff Election Result
+          setSheriff(winnerId);
+          if (room.configuration.narratorEnabled && isCreator) {
+            narrator.announce('sheriff_elected');
           }
-        }
 
-        // Wait for animation before checking win condition / changing phase
-        setTimeout(() => {
-          // Check win conditions
-          // Note: room.players might not be updated immediately in this closure,
-          // but killPlayer sends update to Firebase.
-          // We can use the current room.players but manually filter out the exiled one.
+          const winnerName = room.players.find(p => p.id === winnerId)?.name;
+          alert(`New Sheriff Elected: ${winnerName}`);
 
-          const remainingWolves = room.players.filter(
-            p => p.isAlive && p.role === 'werewolf' && p.id !== exiledPlayerId
-          ).length;
-          const remainingVillagers = room.players.filter(
-            p => p.isAlive && p.role !== 'werewolf' && p.id !== exiledPlayerId
-          ).length;
-
-          if (remainingWolves === 0) {
-            endGame('villagers');
-          } else if (remainingWolves >= remainingVillagers) {
-            endGame('werewolves');
+          // Determine Next Step
+          if (room.round === 1) {
+             // Day 1: Election only -> Night
+             changePhase('night');
           } else {
-            changePhase('night');
+             // Succession Day: Double Vote -> Go to Day (force Exile vote type)
+             // This resets the flow and allows admin to start the exile vote manually.
+             changePhase('day', 'exile');
           }
-        }, 5000); // Wait 5 seconds for animation
+        } else {
+          // Handle Exile Result
+          killPlayer(winnerId);
+
+          if (room.configuration.narratorEnabled && isCreator) {
+            const exiled = room.players.find(p => p.id === winnerId);
+            if (exiled) {
+              narrator.announcePlayerExile(exiled.name);
+            }
+          }
+
+          setTimeout(() => {
+            const remainingWolves = room.players.filter(
+              p => p.isAlive && p.role === 'werewolf' && p.id !== winnerId
+            ).length;
+            const remainingVillagers = room.players.filter(
+              p => p.isAlive && p.role !== 'werewolf' && p.id !== winnerId
+            ).length;
+
+            if (remainingWolves === 0) {
+              endGame('villagers');
+            } else if (remainingWolves >= remainingVillagers) {
+              endGame('werewolves');
+            } else {
+              changePhase('night');
+            }
+          }, 5000);
+        }
       } else {
-        // No votes cast? Or empty vote? Just go to night
-        changePhase('night');
+        // No votes cast?
+        if (isSheriffElection) {
+           alert('No votes cast? Retrying election...');
+           changePhase('voting');
+        } else {
+           changePhase('night');
+        }
       }
     }
   };
@@ -323,7 +386,10 @@ export default function GameRoom() {
         return { icon: '🌙', text: 'Night Phase', class: 'night' };
     }
     if (isDay) return { icon: '☀️', text: 'Day Phase', class: 'day' };
-    if (isVoting) return { icon: '🗳️', text: 'Voting Phase', class: 'voting' };
+    if (isVoting) {
+       const text = room.votingType === 'sheriff' ? 'Sheriff Election' : 'Voting Phase';
+       return { icon: '🗳️', text: text, class: 'voting' };
+    }
     return { icon: '⏳', text: 'Waiting...', class: '' };
   };
 
@@ -473,13 +539,13 @@ export default function GameRoom() {
 
       {isVoting && currentPlayer.isAlive && !isModeratorMode && (
         <div className="voting-content">
-          <h3>🗳️ Vote to Exile</h3>
+          <h3>🗳️ {room.votingType === 'sheriff' ? 'Elect a Sheriff' : 'Vote to Exile'}</h3>
           {(room.votingAttempt || 0) > 0 && (
             <div className="revote-badge">
               ⚠️ Revote (Tie)
             </div>
           )}
-          <p>Choose who you think is a werewolf:</p>
+          <p>{room.votingType === 'sheriff' ? 'Choose a leader:' : 'Choose who you think is a werewolf:'}</p>
           <div className="vote-list">
             {alivePlayers
               .filter(p => p.id !== currentPlayer.id)
@@ -490,7 +556,9 @@ export default function GameRoom() {
                   onClick={() => handleVote(player.id)}
                   disabled={currentPlayer.hasVoted}
                 >
-                  👤 {player.name}
+                  <span className="player-name-vote">
+                     {player.isSheriff && '⭐️'} {player.name}
+                  </span>
                 </button>
               ))}
           </div>
@@ -723,6 +791,7 @@ export default function GameRoom() {
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
         <span className="player-info">
+          {player.isSheriff && <span className="sheriff-badge">⭐️</span>}
           {isPlayerModerator ? '👁️' : showRole ? role?.emoji : '❓'} {player.name}
         </span>
         <span className="player-role">

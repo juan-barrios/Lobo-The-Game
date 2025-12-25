@@ -27,6 +27,7 @@ export interface Player {
   role?: RoleType;
   isAlive: boolean;
   isCreator: boolean;
+  isSheriff?: boolean;
   loverId?: string; // If linked by Cupid
   hasVoted?: boolean;
   votedFor?: string; // Player ID they voted for
@@ -68,6 +69,7 @@ export interface GameRoom {
   configuration: GameConfiguration;
   phase: GamePhase;
   nightSubPhase?: NightSubPhase;
+  votingType?: 'sheriff' | 'exile';
   round: number;
   votes: Vote[];
   votingAttempt?: number;
