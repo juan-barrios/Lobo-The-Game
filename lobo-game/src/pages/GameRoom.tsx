@@ -17,6 +17,7 @@ export default function GameRoom() {
     changePhase,
     advanceNightStage,
     submitVote,
+    linkLovers,
     killPlayer,
     endGame,
   } = useGame();
@@ -25,6 +26,7 @@ export default function GameRoom() {
   const [showRoleInfo, setShowRoleInfo] = useState(false);
   const [showPlayerList, setShowPlayerList] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
+  const [selectedCupidTargets, setSelectedCupidTargets] = useState<string[]>([]);
   const [showEndGameConfirm, setShowEndGameConfirm] = useState(false);
   const [showExileAnimation, setShowExileAnimation] = useState(false);
   const [exiledPlayerForAnim, setExiledPlayerForAnim] = useState<Player | null>(null);
@@ -277,6 +279,24 @@ export default function GameRoom() {
     }
   };
 
+  const handleCupidAction = () => {
+    if (selectedCupidTargets.length === 2) {
+      linkLovers(selectedCupidTargets[0], selectedCupidTargets[1]);
+      // Submit a "dummy" vote to mark Cupid as having acted in the system,
+      // enabling advancement logic if it relies on 'hasVoted'.
+      // Although currently advancement is manual by Admin, 'hasVoted' is good for UI state.
+      submitVote(selectedCupidTargets[0]);
+    }
+  };
+
+  const toggleCupidTarget = (targetId: string) => {
+    if (selectedCupidTargets.includes(targetId)) {
+      setSelectedCupidTargets(prev => prev.filter(id => id !== targetId));
+    } else if (selectedCupidTargets.length < 2) {
+      setSelectedCupidTargets(prev => [...prev, targetId]);
+    }
+  };
+
   const handleSeerAction = (targetId: string) => {
     if (currentPlayer.role === 'seer' && isNight && !currentPlayer.hasVoted) {
       const targetPlayer = room.players.find(p => p.id === targetId);
@@ -330,28 +350,66 @@ export default function GameRoom() {
 
           /* WEREWOLF VIEW */
           (isWerewolf && (room.nightSubPhase === 'werewolves' || (room.configuration.narratorEnabled && !room.nightSubPhase))) ? (
-            // Note: If Narrator ON and nightSubPhase is undefined (legacy), default to show Werewolf UI if it's night?
-            // Or assume updated logic sets subphase. We updated changePhase to set subPhase.
-            // So we can rely on nightSubPhase === 'werewolves'.
             <div className="werewolf-action">
               <h3>🐺 Werewolf Action</h3>
-              <p>Choose a villager to eliminate:</p>
+              {room.round === 1 ? (
+                 <div className="info-box">
+                    <p><strong>First Night:</strong> Meet your fellow werewolves.</p>
+                    <p>You cannot kill anyone tonight.</p>
+                 </div>
+              ) : (
+                <>
+                  <p>Choose a villager to eliminate:</p>
+                  <div className="target-list">
+                    {alivePlayers
+                      .filter(p => p.role !== 'werewolf')
+                      .map(player => (
+                        <button
+                          key={player.id}
+                          className={`target-btn ${selectedTarget === player.id ? 'selected' : ''}`}
+                          onClick={() => handleNightAction(player.id)}
+                          disabled={currentPlayer.hasVoted}
+                        >
+                          👤 {player.name}
+                        </button>
+                      ))}
+                  </div>
+                  {currentPlayer.hasVoted && (
+                    <p className="vote-submitted">✓ Vote submitted</p>
+                  )}
+                </>
+              )}
+            </div>
+          ) :
+
+          /* CUPID VIEW */
+          (currentPlayer.role === 'cupid' && room.nightSubPhase === 'cupid') ? (
+            <div className="cupid-action">
+              <h3>💘 Cupid Action</h3>
+              <p>Choose two players to fall in love:</p>
               <div className="target-list">
-                {alivePlayers
-                  .filter(p => p.role !== 'werewolf')
-                  .map(player => (
-                    <button
-                      key={player.id}
-                      className={`target-btn ${selectedTarget === player.id ? 'selected' : ''}`}
-                      onClick={() => handleNightAction(player.id)}
-                      disabled={currentPlayer.hasVoted}
-                    >
-                      👤 {player.name}
-                    </button>
-                  ))}
+                {alivePlayers.map(player => (
+                  <button
+                    key={player.id}
+                    className={`target-btn ${selectedCupidTargets.includes(player.id) ? 'selected' : ''}`}
+                    onClick={() => toggleCupidTarget(player.id)}
+                    disabled={currentPlayer.hasVoted}
+                  >
+                    👤 {player.name}
+                  </button>
+                ))}
+              </div>
+              <div className="action-buttons">
+                 <button
+                    className="btn-confirm-action"
+                    disabled={selectedCupidTargets.length !== 2 || currentPlayer.hasVoted}
+                    onClick={handleCupidAction}
+                 >
+                    Confirm Lovers
+                 </button>
               </div>
               {currentPlayer.hasVoted && (
-                <p className="vote-submitted">✓ Vote submitted</p>
+                <p className="vote-submitted">✓ Lovers linked</p>
               )}
             </div>
           ) :
@@ -626,7 +684,7 @@ export default function GameRoom() {
 
       {/* Exile Animation Overlay */}
       {showExileAnimation && exiledPlayerForAnim && (
-        <div className="role-reveal-overlay">
+        <div className="role-reveal-overlay" onClick={() => setShowExileAnimation(false)}>
           <div className="role-reveal-card">
             <div className="role-reveal-title" style={{ color: '#ff6b6b' }}>Exiled</div>
             <div className="role-reveal-emoji">
@@ -641,6 +699,7 @@ export default function GameRoom() {
             <p className="role-reveal-desc">
               The village has spoken. {exiledPlayerForAnim.name} is exiled.
             </p>
+            <div className="role-reveal-hint">Tap to close</div>
           </div>
         </div>
       )}
@@ -655,8 +714,11 @@ export default function GameRoom() {
     // Check if Seer knows this role
     const isKnownBySeer = currentPlayer?.role === 'seer' && seerKnownRoles[player.id];
 
-    // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role or if known by Seer
-    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id || isKnownBySeer;
+    // Check if player is a fellow werewolf (and current player is werewolf)
+    const isFellowWerewolf = isWerewolf && role?.team === 'werewolves';
+
+    // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role or if known by Seer or if fellow werewolf
+    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id || isKnownBySeer || isFellowWerewolf;
     
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>

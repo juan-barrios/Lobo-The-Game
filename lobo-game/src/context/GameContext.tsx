@@ -637,6 +637,29 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [state.currentPlayer, state.room]);
 
   /**
+   * Links two players as lovers (Cupid's action).
+   */
+  const linkLovers = useCallback(async (player1Id: string, player2Id: string) => {
+    if (!state.room) return;
+
+    try {
+      const updates: Record<string, unknown> = {};
+
+      // Update room state
+      updates[`rooms/${state.room.code}/cupidLinkedPlayers`] = [player1Id, player2Id];
+
+      // Update players individually
+      updates[`rooms/${state.room.code}/players/${player1Id}/loverId`] = player2Id;
+      updates[`rooms/${state.room.code}/players/${player2Id}/loverId`] = player1Id;
+
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error linking lovers:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to link lovers' });
+    }
+  }, [state.room]);
+
+  /**
    * Kills a player and handles the chain reaction for Lovers.
    */
   const killPlayer = useCallback(async (playerId: string) => {
@@ -756,6 +779,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setNightSubPhase,
     advanceNightStage,
     submitVote,
+    linkLovers,
     killPlayer,
     endGame,
     resetGame,
