@@ -20,6 +20,10 @@ import villagersWinAudio from '../audio/villagers_win.mp3';
 import loversWinAudio from '../audio/lovers_win.mp3';
 import voteTieRevoteAudio from '../audio/vote_tie_revote.mp3';
 import voteTieNoExileAudio from '../audio/vote_tie_no_exile.mp3';
+// Sheriff audios (missing, but mapped)
+import sheriffElectionStartAudio from '../audio/sheriff_election_start.mp3';
+import sheriffElectedAudio from '../audio/sheriff_elected.mp3';
+import sheriffDiedElectionStartAudio from '../audio/sheriff_died_election_start.mp3';
 
 export type NarratorEvent =
   | 'night_falls'
@@ -40,7 +44,10 @@ export type NarratorEvent =
   | 'villagers_win'
   | 'lovers_win'
   | 'vote_tie_revote'
-  | 'vote_tie_no_exile';
+  | 'vote_tie_no_exile'
+  | 'sheriff_election_start'
+  | 'sheriff_elected'
+  | 'sheriff_died_election_start';
 
 // Map events to audio files
 const AUDIO_FILES: Record<NarratorEvent, string | undefined> = {
@@ -64,6 +71,9 @@ const AUDIO_FILES: Record<NarratorEvent, string | undefined> = {
   // These will be undefined until files are added
   vote_tie_revote: voteTieRevoteAudio,
   vote_tie_no_exile: voteTieNoExileAudio,
+  sheriff_election_start: sheriffElectionStartAudio,
+  sheriff_elected: sheriffElectedAudio,
+  sheriff_died_election_start: sheriffDiedElectionStartAudio,
 };
 
 class NarratorService {

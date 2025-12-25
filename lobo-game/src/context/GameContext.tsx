@@ -187,6 +187,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           },
           phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
           nightSubPhase: roomData.nightSubPhase,
+          votingType: roomData.votingType,
           round: roomData.round || 0,
           votes: roomData.votes ? Object.values(roomData.votes) : [],
           votingAttempt: roomData.votingAttempt || 0,
@@ -473,11 +474,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
           updates[`rooms/${state.room!.code}/players/${p.id}/role`] = role;
           updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = true;
           updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+          updates[`rooms/${state.room!.code}/players/${p.id}/isSheriff`] = false;
         } else if (p.id === adminId && !narratorEnabled) {
           // Admin becomes moderator
           updates[`rooms/${state.room!.code}/players/${p.id}/role`] = null;
           updates[`rooms/${state.room!.code}/players/${p.id}/isAlive`] = false;
           updates[`rooms/${state.room!.code}/players/${p.id}/hasVoted`] = false;
+          updates[`rooms/${state.room!.code}/players/${p.id}/isSheriff`] = false;
         } else {
           console.error(`Player ${p.id} (${p.name}) was not assigned a role.`);
         }
@@ -503,7 +506,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
    * Handles transitions between Day, Night, and Voting phases.
    * Also resets voting data when entering the voting phase.
    */
-  const changePhase = useCallback(async (phase: GamePhase) => {
+  const changePhase = useCallback(async (phase: GamePhase, forceVotingType?: 'sheriff' | 'exile') => {
     if (!state.room) return;
     
     try {
@@ -514,6 +517,24 @@ export function GameProvider({ children }: { children: ReactNode }) {
       
       updates[`rooms/${roomCode}/phase`] = phase;
       updates[`rooms/${roomCode}/round`] = newRound;
+
+      // Determine voting type if entering Day
+      if (phase === 'day') {
+        if (forceVotingType) {
+          updates[`rooms/${roomCode}/votingType`] = forceVotingType;
+        } else {
+          // If it's Day 1 or if the current Sheriff is dead/gone, we must elect a Sheriff.
+          const sheriffAlive = state.room.players.some(p => p.isSheriff && p.isAlive);
+          if (state.room.round === 1 || !sheriffAlive) {
+            updates[`rooms/${roomCode}/votingType`] = 'sheriff';
+          } else {
+            updates[`rooms/${roomCode}/votingType`] = 'exile';
+          }
+        }
+      } else if (phase === 'night') {
+        // Reset voting type for night (though not used)
+        updates[`rooms/${roomCode}/votingType`] = null;
+      }
       
       if (phase === 'voting') {
         // Handle Voting Logic:
@@ -555,6 +576,28 @@ export function GameProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Error changing phase:', error);
       dispatch({ type: 'SET_ERROR', payload: 'Failed to change phase' });
+    }
+  }, [state.room]);
+
+  /**
+   * Sets the sheriff for the game.
+   * Clears previous sheriff status and sets it for the target player.
+   */
+  const setSheriff = useCallback(async (playerId: string) => {
+    if (!state.room) return;
+
+    try {
+      const updates: Record<string, unknown> = {};
+
+      // Clear sheriff status from all players
+      state.room.players.forEach(p => {
+        updates[`rooms/${state.room!.code}/players/${p.id}/isSheriff`] = (p.id === playerId);
+      });
+
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error setting sheriff:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to set sheriff' });
     }
   }, [state.room]);
 
@@ -785,6 +828,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     resetGame,
     leaveRoom,
     isCreator,
+    setSheriff,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
