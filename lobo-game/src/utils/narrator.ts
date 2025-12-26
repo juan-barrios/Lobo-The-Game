@@ -4,6 +4,8 @@
 import nightFallsAudio from '../audio/night_falls.mp3';
 import villageWakesAudio from '../audio/village_wakes.mp3';
 import werewolvesWakeAudio from '../audio/werewolves_wake.mp3';
+// @ts-expect-error - Audio file might be missing during dev
+import werewolvesMeetAudio from '../audio/werewolves_meet.mp3';
 import werewolvesSleepAudio from '../audio/werewolves_sleep.mp3';
 import seerWakeAudio from '../audio/seer_wakes.mp3';
 import seerSleepAudio from '../audio/seer_sleeps.mp3';
@@ -29,6 +31,7 @@ export type NarratorEvent =
   | 'night_falls'
   | 'village_wakes'
   | 'werewolves_wake'
+  | 'werewolves_meet'
   | 'werewolves_sleep'
   | 'seer_wakes'
   | 'seer_sleeps'
@@ -54,6 +57,7 @@ const AUDIO_FILES: Record<NarratorEvent, string | undefined> = {
   night_falls: nightFallsAudio,
   village_wakes: villageWakesAudio,
   werewolves_wake: werewolvesWakeAudio,
+  werewolves_meet: werewolvesMeetAudio,
   werewolves_sleep: werewolvesSleepAudio,
   seer_wakes: seerWakeAudio,
   seer_sleeps: seerSleepAudio,
