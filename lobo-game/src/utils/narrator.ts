@@ -4,7 +4,6 @@
 import nightFallsAudio from '../audio/night_falls.mp3';
 import villageWakesAudio from '../audio/village_wakes.mp3';
 import werewolvesWakeAudio from '../audio/werewolves_wake.mp3';
-// @ts-expect-error - Audio file might be missing during dev
 import werewolvesMeetAudio from '../audio/werewolves_meet.mp3';
 import werewolvesSleepAudio from '../audio/werewolves_sleep.mp3';
 import seerWakeAudio from '../audio/seer_wakes.mp3';

@@ -521,8 +521,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
       });
       
-      const hasCupid = state.room.configuration.enabledRoles.includes('cupid');
-      
       // Set initial game state
       updates[`rooms/${state.room.code}/status`] = 'playing';
       updates[`rooms/${state.room.code}/phase`] = 'night';
