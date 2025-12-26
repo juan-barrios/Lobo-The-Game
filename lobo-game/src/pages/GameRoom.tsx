@@ -5,7 +5,7 @@ import { useGameTimer } from '../hooks/useGameTimer';
 import { getRole } from '../utils/roles';
 import { narrator, type NarratorEvent } from '../utils/narrator';
 import ConfirmModal from '../components/ConfirmModal';
-import type { Player } from '../types/game';
+import type { Player, RoleType } from '../types/game';
 import './GameRoom.css';
 
 export default function GameRoom() {
@@ -191,7 +191,9 @@ export default function GameRoom() {
       }
       // If we jump straight to voting (Day -> Voting for Exile)
       if (room.phase === 'voting') {
-         playNarratorAudio('voting_starts');
+         if (room.votingType !== 'sheriff') {
+            playNarratorAudio('voting_starts');
+         }
       }
       prevPhase.current = room.phase;
     }
@@ -859,7 +861,7 @@ export default function GameRoom() {
     const isFellowWerewolf = isWerewolf && role?.team === 'werewolves';
 
     // Check if role should be revealed on death
-    const revealOnDeath = room.configuration.revealRoleOnDeath;
+    const revealOnDeath = room?.configuration.revealRoleOnDeath;
     const isDeadAndRevealed = !player.isAlive && revealOnDeath;
 
     // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role or if known by Seer or if fellow werewolf

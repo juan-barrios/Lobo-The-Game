@@ -14,7 +14,7 @@ export function useGameTimer({ room, isCreator, onTimerEnd, narratorEnabled, nar
   const [totalTime, setTotalTime] = useState<number>(0);
   const startTimeRef = useRef<number | null>(null);
   const durationRef = useRef<number>(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Key to detect phase changes uniquely
   const phaseKey = room
@@ -50,8 +50,11 @@ export function useGameTimer({ room, isCreator, onTimerEnd, narratorEnabled, nar
         case 'seer': duration = timers.seer; break;
         default: duration = 10;
       }
-    } else if (room.phase === 'day' && room.votingType === 'exile') {
-        duration = 0;
+    } else if (room.phase === 'day') {
+        // Morning announcement phase
+        // Give enough time for "Village Wakes" + "Sheriff Election Start" audio (~8s)
+        // Then auto-advance to voting phase (where the real timers like 90s/60s run)
+        duration = 8;
     }
 
     if (duration > 0) {
