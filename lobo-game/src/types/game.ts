@@ -33,11 +33,23 @@ export interface Player {
   votedFor?: string; // Player ID they voted for
 }
 
+export interface TimerSettings {
+  exile: number;
+  sheriff: number;
+  werewolves: number;
+  witch: number;
+  hunter: number;
+  cupid: number;
+  seer: number;
+}
+
 export interface GameConfiguration {
   werewolfCount: number;
   enabledRoles: RoleType[];
   voteAssistance: boolean;
   narratorEnabled: boolean;
+  revealRoleOnDeath: boolean;
+  timers: TimerSettings;
 }
 
 export type GamePhase = 

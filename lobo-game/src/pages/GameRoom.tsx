@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
+import { useGameTimer } from '../hooks/useGameTimer';
 import { getRole } from '../utils/roles';
-import { narrator } from '../utils/narrator';
+import { narrator, type NarratorEvent } from '../utils/narrator';
 import ConfirmModal from '../components/ConfirmModal';
-import type { Player } from '../types/game';
+import type { Player, RoleType } from '../types/game';
 import './GameRoom.css';
 
 export default function GameRoom() {
@@ -34,6 +35,22 @@ export default function GameRoom() {
   const [prevLastKilledPlayer, setPrevLastKilledPlayer] = useState<string | null>(null);
   const [seerKnownRoles, setSeerKnownRoles] = useState<Record<string, string>>({});
   const [newlyRevealedRole, setNewlyRevealedRole] = useState<{name: string, roleName: string} | null>(null);
+  const [narratorPlaying, setNarratorPlaying] = useState(false);
+
+  const handleAutoPhaseChange = () => {
+    // This function mirrors handlePhaseChange but is triggered by Timer
+    // For manual actions (like "Next"), we use handlePhaseChange.
+    // For Voting, auto-advance means tallying votes.
+    handlePhaseChange();
+  };
+
+  const { timeLeft, totalTime } = useGameTimer({
+    room,
+    isCreator,
+    onTimerEnd: handleAutoPhaseChange,
+    narratorEnabled: room?.configuration?.narratorEnabled ?? false,
+    narratorPlaying
+  });
 
   // Load Seer's known roles from storage
   useEffect(() => {
@@ -127,40 +144,83 @@ export default function GameRoom() {
   // Unified Narrator Logic with Refs to track changes
   const prevPhase = useRef<string>(room?.phase || '');
   const prevSubPhase = useRef<string>(room?.nightSubPhase || '');
+  const prevVotingType = useRef<string>(room?.votingType || '');
+
+  const playNarratorAudio = async (event: string, delay = 0) => {
+    if (!room?.configuration.narratorEnabled || !isCreator) return;
+
+    setNarratorPlaying(true);
+    if (delay > 0) await new Promise(r => setTimeout(r, delay));
+
+    // We cast string to any because announce expects specific type, but for flexibility we use string here
+    await narrator.announce(event as NarratorEvent);
+    setNarratorPlaying(false);
+  };
 
   useEffect(() => {
     if (!room || !room.configuration.narratorEnabled || !isCreator) return;
 
     // Phase Changes
     if (room.phase !== prevPhase.current) {
-      if (room.phase === 'night') narrator.announce('night_falls');
+      if (room.phase === 'night') playNarratorAudio('night_falls');
       if (room.phase === 'day') {
-        narrator.announce('village_wakes');
-        if (room.votingType === 'sheriff') {
-          setTimeout(() => {
-            if (room.round === 1) {
-              narrator.announce('sheriff_election_start');
-            } else {
-              narrator.announce('sheriff_died_election_start');
-            }
-          }, 2000); // Slight delay after village wakes
-        }
+        // If it's a Sheriff Election, play Village Wakes then Election Start
+        // If it's normal day, just Village Wakes
+        // However, if we handle Phase Change logic correctly, we might transition
+        // directly to votingType='sheriff'.
+
+        // Wait, if we are in Day, we should check votingType.
+        // But votingType might not be set yet if it's set in the same update?
+        // It is set in same update.
+
+        const isSheriffElection = room.votingType === 'sheriff';
+
+        // Play Village Wakes first
+        playNarratorAudio('village_wakes').then(() => {
+           if (isSheriffElection) {
+              // Delay slightly to prevent overlap
+              setTimeout(() => {
+                 if (room.round === 1) {
+                   playNarratorAudio('sheriff_election_start');
+                 } else {
+                   playNarratorAudio('sheriff_died_election_start');
+                 }
+              }, 1000);
+           }
+        });
       }
-      if (room.phase === 'voting') narrator.announce('voting_starts');
+      // If we jump straight to voting (Day -> Voting for Exile)
+      if (room.phase === 'voting') {
+         if (room.votingType !== 'sheriff') {
+            playNarratorAudio('voting_starts');
+         }
+      }
       prevPhase.current = room.phase;
     }
+
+    // Detect Voting Type change within Day phase (e.g. Sheriff -> Exile)
+    if (room.phase === 'day' && room.votingType !== prevVotingType.current) {
+       // If we switched to Exile (Voting) but still in Day phase...
+       // Wait, usually 'voting' phase is used for Exile.
+       // But 'day' phase with 'votingType=exile' is Discussion time.
+       // Does narrator say anything for discussion? No specific audio, but maybe 'village_wakes' covered it?
+       // If we transitioned Sheriff -> Exile (Day), we don't want 'village_wakes' again.
+       // Our logic above handles Phase change. This block handles same-phase type change.
+       // Currently no audio for "Discussion Start" specifically.
+    }
+    prevVotingType.current = room.votingType || '';
 
     // Sub-phase Changes (Only during Night)
     if (room.phase === 'night' && room.nightSubPhase !== prevSubPhase.current) {
        const sub = room.nightSubPhase;
-       if (sub === 'cupid') narrator.announce('cupid_wakes');
-       if (sub === 'seer') narrator.announce('seer_wakes');
-       if (sub === 'werewolves') narrator.announce('werewolves_wake');
-       if (sub === 'witch') narrator.announce('witch_wakes');
+       if (sub === 'cupid') playNarratorAudio('cupid_wakes');
+       if (sub === 'seer') playNarratorAudio('seer_wakes');
+       if (sub === 'werewolves') playNarratorAudio('werewolves_wake');
+       if (sub === 'witch') playNarratorAudio('witch_wakes');
 
        prevSubPhase.current = sub || '';
     }
-  }, [room?.phase, room?.nightSubPhase, room?.configuration.narratorEnabled, isCreator]);
+  }, [room?.phase, room?.nightSubPhase, room?.votingType, room?.round, room?.configuration.narratorEnabled, isCreator]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -195,6 +255,8 @@ export default function GameRoom() {
       // GameContext handles death logic on transition to Day.
       advanceNightStage();
     } else if (room.phase === 'day') {
+      // If we are in 'day' phase, it usually means Discussion (if votingType=exile) or Election (if votingType=sheriff)
+      // If Sheriff Election just finished (or we manually skip), we go to voting.
       changePhase('voting');
     } else if (room.phase === 'voting') {
       // Calculate Votes
@@ -395,8 +457,21 @@ export default function GameRoom() {
 
   const phaseDisplay = getPhaseDisplay();
 
+  const renderTimerBar = () => {
+    if (!room.configuration.narratorEnabled || totalTime === 0) return null;
+    const progress = Math.max(0, Math.min(100, (timeLeft / totalTime) * 100));
+
+    return (
+      <div className="timer-container">
+        <div className="timer-bar" style={{ width: `${progress}%` }}></div>
+        <span className="timer-text">{Math.ceil(timeLeft)}s</span>
+      </div>
+    );
+  };
+
   const renderVoteAssistanceMode = () => (
     <>
+      {renderTimerBar()}
       <div className={`phase-indicator ${phaseDisplay.class}`}>
         <span className="phase-icon">{phaseDisplay.icon}</span>
         <span className="phase-text">{phaseDisplay.text}</span>
@@ -496,7 +571,7 @@ export default function GameRoom() {
                       disabled={currentPlayer.hasVoted}
                     >
                       {seerKnownRoles[player.id] ? (
-                         <span>{getRole(seerKnownRoles[player.id] as any).emoji} {player.name}</span>
+                         <span>{getRole(seerKnownRoles[player.id] as RoleType).emoji} {player.name}</span>
                       ) : (
                          <span>👤 {player.name}</span>
                       )}
@@ -548,7 +623,7 @@ export default function GameRoom() {
           <p>{room.votingType === 'sheriff' ? 'Choose a leader:' : 'Choose who you think is a werewolf:'}</p>
           <div className="vote-list">
             {alivePlayers
-              .filter(p => p.id !== currentPlayer.id)
+              .filter(p => room.votingType === 'sheriff' ? true : p.id !== currentPlayer.id)
               .map(player => (
                 <button
                   key={player.id}
@@ -785,8 +860,12 @@ export default function GameRoom() {
     // Check if player is a fellow werewolf (and current player is werewolf)
     const isFellowWerewolf = isWerewolf && role?.team === 'werewolves';
 
+    // Check if role should be revealed on death
+    const revealOnDeath = room?.configuration.revealRoleOnDeath;
+    const isDeadAndRevealed = !player.isAlive && revealOnDeath;
+
     // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role or if known by Seer or if fellow werewolf
-    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id || isKnownBySeer || isFellowWerewolf;
+    const showRole = canSeeOtherRoles || player.id === currentPlayer?.id || isKnownBySeer || isFellowWerewolf || isDeadAndRevealed;
     
     return (
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
