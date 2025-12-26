@@ -37,6 +37,7 @@ export interface TimerSettings {
   exile: number;
   sheriff: number;
   werewolves: number;
+  werewolvesFirstNight: number;
   witch: number;
   hunter: number;
   cupid: number;
