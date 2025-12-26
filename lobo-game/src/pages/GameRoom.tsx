@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { useGameTimer } from '../hooks/useGameTimer';
 import { getRole } from '../utils/roles';
+import { checkWinCondition } from '../utils/gameLogic';
 import { narrator, type NarratorEvent } from '../utils/narrator';
 import ConfirmModal from '../components/ConfirmModal';
 import type { Player, RoleType } from '../types/game';
@@ -240,6 +241,20 @@ export default function GameRoom() {
     }
   }, [room?.phase, room?.nightSubPhase, room?.votingType, room?.round, room?.configuration.narratorEnabled, isCreator]);
 
+  // Auto-end voting when everyone has voted
+  useEffect(() => {
+    if (room?.phase === 'voting' && isCreator && room.players) {
+       const alivePlayers = room.players.filter(p => p.isAlive);
+       const allVoted = alivePlayers.length > 0 && alivePlayers.every(p => p.hasVoted);
+
+       if (allVoted) {
+          // Trigger the phase change logic immediately
+          handlePhaseChange();
+       }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.phase, room?.players, isCreator]);
+
   if (!room || !currentPlayer) {
     return null;
   }
@@ -382,17 +397,23 @@ export default function GameRoom() {
           }
 
           setTimeout(() => {
-            const remainingWolves = room.players.filter(
-              p => p.isAlive && p.role === 'werewolf' && p.id !== winnerId
-            ).length;
-            const remainingVillagers = room.players.filter(
-              p => p.isAlive && p.role !== 'werewolf' && p.id !== winnerId
-            ).length;
+            // Simulate death (and potential lover death) to check win condition
+            const exiledPlayer = room.players.find(p => p.id === winnerId);
+            const deadIds = [winnerId];
+            if (exiledPlayer?.loverId) {
+              deadIds.push(exiledPlayer.loverId);
+            }
 
-            if (remainingWolves === 0) {
-              endGame('villagers');
-            } else if (remainingWolves >= remainingVillagers) {
-              endGame('werewolves');
+            const simulatedPlayers = room.players.map(p => {
+               if (deadIds.includes(p.id)) {
+                  return { ...p, isAlive: false };
+               }
+               return p;
+            });
+            const winner = checkWinCondition(simulatedPlayers);
+
+            if (winner) {
+              endGame(winner);
             } else {
               changePhase('night');
             }

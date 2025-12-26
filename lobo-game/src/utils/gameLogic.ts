@@ -1,4 +1,4 @@
-import type { NightSubPhase, RoleType } from '../types/game';
+import type { NightSubPhase, RoleType, Player } from '../types/game';
 
 interface NightProgress {
   nextSubPhase: NightSubPhase;
@@ -71,4 +71,35 @@ export function getNextNightSubPhase(
     default:
       return { nextSubPhase: 'end', isEnd: true };
   }
+}
+
+/**
+ * Checks if a winning condition has been met based on the current list of players.
+ * Should be called after any death occurs.
+ */
+export function checkWinCondition(players: Player[]): 'werewolves' | 'villagers' | 'lovers' | null {
+  const alive = players.filter(p => p.isAlive);
+
+  // Check for Lovers Win
+  // Lovers win if they are the only two remaining players and are linked
+  // (Usually implies they are on opposite teams, but technically any lovers pair wins if they are last standing)
+  if (alive.length === 2 && alive[0].loverId === alive[1].id) {
+    return 'lovers';
+  }
+
+  const wolves = alive.filter(p => p.role === 'werewolf');
+  // Villagers team includes everyone who is NOT a werewolf (Seer, Witch, Hunter, Villager, etc.)
+  const villagers = alive.filter(p => p.role !== 'werewolf');
+
+  // Villagers Win: No werewolves left
+  if (wolves.length === 0) {
+    return 'villagers';
+  }
+
+  // Werewolves Win: Werewolves outnumber or equal villagers
+  if (wolves.length >= villagers.length) {
+    return 'werewolves';
+  }
+
+  return null;
 }

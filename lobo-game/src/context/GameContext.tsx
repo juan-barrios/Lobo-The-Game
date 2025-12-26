@@ -3,7 +3,7 @@ import { ref, set, get, onValue, push, update, remove } from 'firebase/database'
 import { database } from '../firebase';
 import type { GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType } from '../types/game';
 import { generateRoomCode, assignRoles } from '../utils/roles';
-import { getNextNightSubPhase } from '../utils/gameLogic';
+import { getNextNightSubPhase, checkWinCondition } from '../utils/gameLogic';
 import { GameContext, type GameContextType } from './gameContextType';
 
 /**
@@ -742,11 +742,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
         await update(ref(database), updates);
       }
 
+      let winningTeam = null;
+
       // Process night kills if any before waking up
       if (victimId) {
+        // Simulate death locally to check for win condition before transitioning
+        // We must account for the victim AND their potential lover
+        const victim = state.room.players.find(p => p.id === victimId);
+        const deadIds = [victimId];
+        if (victim?.loverId) {
+           deadIds.push(victim.loverId);
+        }
+
+        const simulatedPlayers = state.room.players.map(p => {
+           if (deadIds.includes(p.id)) {
+             return { ...p, isAlive: false };
+           }
+           return p;
+        });
+
+        winningTeam = checkWinCondition(simulatedPlayers);
+
         await killPlayer(victimId);
       }
-      await changePhase('day');
+
+      if (winningTeam) {
+        await endGame(winningTeam);
+      } else {
+        await changePhase('day');
+      }
     } else {
       // Advance Sub-phase
       updates[`rooms/${state.room.code}/nightSubPhase`] = nextSubPhase;
