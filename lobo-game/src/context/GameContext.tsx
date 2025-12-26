@@ -184,6 +184,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
             enabledRoles: ['werewolf', 'villager', 'seer'],
             voteAssistance: true,
             narratorEnabled: false,
+            revealRoleOnDeath: false,
+            timers: {
+              exile: 90,
+              sheriff: 60,
+              werewolves: 10,
+              werewolvesFirstNight: 15,
+              witch: 5,
+              hunter: 10,
+              cupid: 10,
+              seer: 10,
+            },
           },
           phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
           nightSubPhase: roomData.nightSubPhase,
@@ -288,6 +299,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
           enabledRoles: ['werewolf', 'villager', 'seer'],
           voteAssistance: true,
           narratorEnabled: false,
+          revealRoleOnDeath: false,
+          timers: {
+            exile: 90,
+            sheriff: 60,
+            werewolves: 10,
+            werewolvesFirstNight: 15,
+            witch: 5,
+            hunter: 10,
+            cupid: 10,
+            seer: 10,
+          },
         },
       };
       
@@ -400,6 +422,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
           enabledRoles: ['werewolf', 'villager', 'seer'],
           voteAssistance: true,
           narratorEnabled: false,
+          revealRoleOnDeath: false,
+          timers: {
+            exile: 90,
+            sheriff: 60,
+            werewolves: 10,
+            werewolvesFirstNight: 15,
+            witch: 5,
+            hunter: 10,
+            cupid: 10,
+            seer: 10,
+          },
         },
         phase: roomData.status === 'lobby' ? 'waiting' : (roomData.phase || 'waiting'),
         nightSubPhase: roomData.nightSubPhase,
@@ -435,6 +468,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (config.enabledRoles !== undefined) updates.enabledRoles = config.enabledRoles;
       if (config.voteAssistance !== undefined) updates.voteAssistance = config.voteAssistance;
       if (config.narratorEnabled !== undefined) updates.narratorEnabled = config.narratorEnabled;
+      if (config.revealRoleOnDeath !== undefined) updates.revealRoleOnDeath = config.revealRoleOnDeath;
+      if (config.timers !== undefined) updates.timers = config.timers;
       
       await update(roomRef, updates);
     } catch (error) {
@@ -602,6 +637,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [state.room]);
 
   /**
+   * Kills a player and handles the chain reaction for Lovers.
+   */
+  const killPlayer = useCallback(async (playerId: string) => {
+    if (!state.room) return;
+
+    try {
+      const killedPlayer = state.room.players.find(p => p.id === playerId);
+      const playersToKill = [playerId];
+
+      // If the player is a lover, their partner must also die
+      if (killedPlayer?.loverId) {
+        playersToKill.push(killedPlayer.loverId);
+      }
+
+      const updates: Record<string, unknown> = {};
+      playersToKill.forEach(pid => {
+        updates[`rooms/${state.room!.code}/players/${pid}/isAlive`] = false;
+      });
+      // Track last killed for UI announcements
+      updates[`rooms/${state.room.code}/lastKilledPlayer`] = playerId;
+
+      await update(ref(database), updates);
+    } catch (error) {
+      console.error('Error killing player:', error);
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to kill player' });
+    }
+  }, [state.room]);
+
+  /**
    * Advances the night sub-phase or transitions to Day if night ends.
    */
   const advanceNightStage = useCallback(async () => {
@@ -613,14 +677,68 @@ export function GameProvider({ children }: { children: ReactNode }) {
       state.room.configuration.enabledRoles
     );
 
+    // Calculate Night Kill Target (Werewolves Vote)
+    // We do this when transitioning OUT of the 'werewolves' phase.
+    let calculatedKillTarget: string | null = null;
+
+    if (state.room.nightSubPhase === 'werewolves') {
+      const votes = state.room.votes || [];
+      const currentRound = state.room.round;
+
+      // Filter votes: Night phase, current round, from Werewolves
+      const werewolfVotes = votes.filter(v =>
+        v.phase === 'night' &&
+        v.round === currentRound &&
+        state.room!.players.find(p => p.id === v.voterId)?.role === 'werewolf'
+      );
+
+      // Tally votes
+      const voteCounts: Record<string, number> = {};
+      werewolfVotes.forEach(v => {
+        voteCounts[v.targetId] = (voteCounts[v.targetId] || 0) + 1;
+      });
+
+      let maxVotes = 0;
+      let candidates: string[] = [];
+
+      Object.entries(voteCounts).forEach(([targetId, count]) => {
+        if (count > maxVotes) {
+          maxVotes = count;
+          candidates = [targetId];
+        } else if (count === maxVotes) {
+          candidates.push(targetId);
+        }
+      });
+
+      // Tie-breaking: If tie, no kill.
+      if (candidates.length === 1) {
+        calculatedKillTarget = candidates[0];
+      }
+      // Else (0 votes or tie) -> null
+    }
+
+    // Determine the final victim for this night
+    // If we just calculated a target, use it. Otherwise use existing (e.g. from Witch phase logic if implemented later)
+    const victimId = calculatedKillTarget || state.room.nightKillTarget;
+
+    const updates: Record<string, unknown> = {};
+    if (calculatedKillTarget !== null) {
+       updates[`rooms/${state.room.code}/nightKillTarget`] = calculatedKillTarget;
+    }
+
     if (isEnd) {
+      // Apply updates (like saving the kill target) before killing/changing phase
+      if (Object.keys(updates).length > 0) {
+        await update(ref(database), updates);
+      }
+
       // Process night kills if any before waking up
-      if (state.room.nightKillTarget) {
-        await killPlayer(state.room.nightKillTarget);
+      if (victimId) {
+        await killPlayer(victimId);
       }
       await changePhase('day');
     } else {
-      const updates: Record<string, unknown> = {};
+      // Advance Sub-phase
       updates[`rooms/${state.room.code}/nightSubPhase`] = nextSubPhase;
 
       // Reset player vote status for the new sub-phase (so next role can act)
@@ -631,7 +749,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       await update(ref(database), updates);
     }
-  }, [state.room, changePhase]);
+  }, [state.room, changePhase, killPlayer]);
 
   /**
    * Updates the night sub-phase (e.g., used by the moderator or automated logic to wake specific roles).
@@ -702,34 +820,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [state.room]);
 
-  /**
-   * Kills a player and handles the chain reaction for Lovers.
-   */
-  const killPlayer = useCallback(async (playerId: string) => {
-    if (!state.room) return;
-    
-    try {
-      const killedPlayer = state.room.players.find(p => p.id === playerId);
-      const playersToKill = [playerId];
-      
-      // If the player is a lover, their partner must also die
-      if (killedPlayer?.loverId) {
-        playersToKill.push(killedPlayer.loverId);
-      }
-      
-      const updates: Record<string, unknown> = {};
-      playersToKill.forEach(pid => {
-        updates[`rooms/${state.room!.code}/players/${pid}/isAlive`] = false;
-      });
-      // Track last killed for UI announcements
-      updates[`rooms/${state.room.code}/lastKilledPlayer`] = playerId;
-      
-      await update(ref(database), updates);
-    } catch (error) {
-      console.error('Error killing player:', error);
-      dispatch({ type: 'SET_ERROR', payload: 'Failed to kill player' });
-    }
-  }, [state.room]);
 
   /**
    * Sets the game state to 'finished' and records the winners.

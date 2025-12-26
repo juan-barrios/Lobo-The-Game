@@ -134,11 +134,25 @@ export default function WaitingRoom() {
     });
   };
 
-  const toggleBooleanConfig = (key: 'voteAssistance' | 'narratorEnabled') => {
+  const toggleBooleanConfig = (key: 'voteAssistance' | 'narratorEnabled' | 'revealRoleOnDeath') => {
     if (!room || !configDraft) return;
     setConfigDraft(prev => {
       if (!prev) return prev;
       return { ...prev, [key]: !prev[key] };
+    });
+  };
+
+  const updateTimer = (key: keyof typeof currentConfig.timers, value: number) => {
+    if (!room || !configDraft) return;
+    setConfigDraft(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        timers: {
+          ...prev.timers,
+          [key]: Math.max(5, value) // Minimum 5 seconds
+        }
+      };
     });
   };
 
@@ -259,7 +273,7 @@ export default function WaitingRoom() {
                 </div>
 
                 <div className="config-item toggle-item">
-                  <label>Narrator (Text-to-Speech)</label>
+                  <label>Narrator (Audio)</label>
                   <button
                     className={`toggle-btn ${currentConfig.narratorEnabled ? 'active' : ''}`}
                     onClick={() => toggleBooleanConfig('narratorEnabled')}
@@ -280,6 +294,97 @@ export default function WaitingRoom() {
                     </p>
                   </div>
                 )}
+
+                <div className="config-item toggle-item">
+                  <label>Reveal Role on Death</label>
+                  <button
+                    className={`toggle-btn ${currentConfig.revealRoleOnDeath ? 'active' : ''}`}
+                    onClick={() => toggleBooleanConfig('revealRoleOnDeath')}
+                  >
+                    {currentConfig.revealRoleOnDeath ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                {currentConfig.narratorEnabled && (
+                  <div className="config-card">
+                    <h4>⏱️ Timer Settings (Seconds)</h4>
+                    <div className="timer-grid">
+                      <div className="timer-item">
+                        <label>Exile Voting</label>
+                        <input
+                          type="number"
+                          min="10"
+                          value={currentConfig.timers.exile}
+                          onChange={(e) => updateTimer('exile', parseInt(e.target.value) || 90)}
+                        />
+                      </div>
+                      <div className="timer-item">
+                        <label>Sheriff Election</label>
+                        <input
+                          type="number"
+                          min="10"
+                          value={currentConfig.timers.sheriff}
+                          onChange={(e) => updateTimer('sheriff', parseInt(e.target.value) || 60)}
+                        />
+                      </div>
+                      <div className="timer-item">
+                        <label>Werewolves</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.werewolves}
+                          onChange={(e) => updateTimer('werewolves', parseInt(e.target.value) || 10)}
+                        />
+                      </div>
+                      <div className="timer-item">
+                        <label>Werewolves (Round 1)</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.werewolvesFirstNight || 15}
+                          onChange={(e) => updateTimer('werewolvesFirstNight', parseInt(e.target.value) || 15)}
+                        />
+                      </div>
+                      <div className="timer-item">
+                        <label>Witch</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.witch}
+                          onChange={(e) => updateTimer('witch', parseInt(e.target.value) || 5)}
+                        />
+                      </div>
+                      <div className="timer-item">
+                        <label>Hunter</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.hunter}
+                          onChange={(e) => updateTimer('hunter', parseInt(e.target.value) || 10)}
+                        />
+                      </div>
+                      <div className="timer-item">
+                        <label>Cupid</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.cupid}
+                          onChange={(e) => updateTimer('cupid', parseInt(e.target.value) || 10)}
+                        />
+                      </div>
+                       <div className="timer-item">
+                        <label>Seer</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.seer}
+                          onChange={(e) => updateTimer('seer', parseInt(e.target.value) || 10)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="config-item">
                   <button className="btn-primary" onClick={handleSaveConfiguration}>
                     Save Configuration
