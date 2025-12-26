@@ -163,7 +163,12 @@ export default function GameRoom() {
 
     // Phase Changes
     if (room.phase !== prevPhase.current) {
-      if (room.phase === 'night') playNarratorAudio('night_falls');
+      if (room.phase === 'night') {
+        // Play night falls audio
+        playNarratorAudio('night_falls');
+        // The sub-phase audio will be handled in the sub-phase change effect
+        // We set a timestamp to delay the first sub-phase audio
+      }
       if (room.phase === 'day') {
         // If it's a Sheriff Election, play Village Wakes then Election Start
         // If it's normal day, just Village Wakes
@@ -214,10 +219,22 @@ export default function GameRoom() {
     // Sub-phase Changes (Only during Night)
     if (room.phase === 'night' && room.nightSubPhase !== prevSubPhase.current) {
        const sub = room.nightSubPhase;
-       if (sub === 'cupid') playNarratorAudio('cupid_wakes');
-       if (sub === 'seer') playNarratorAudio('seer_wakes');
-       if (sub === 'werewolves') playNarratorAudio('werewolves_wake');
-       if (sub === 'witch') playNarratorAudio('witch_wakes');
+
+       // Calculate delay: if we just switched to night phase, wait for night_falls audio (~7s)
+       // otherwise play immediately
+       const isNewNightPhase = room.phase !== prevPhase.current;
+       const delay = isNewNightPhase ? 8000 : 1000;
+
+       if (sub === 'cupid') playNarratorAudio('cupid_wakes', delay);
+       if (sub === 'seer') playNarratorAudio('seer_wakes', delay);
+       if (sub === 'werewolves') {
+         if (room.round === 1) {
+           playNarratorAudio('werewolves_meet', delay); // Meet on first night
+         } else {
+           playNarratorAudio('werewolves_wake', delay);
+         }
+       }
+       if (sub === 'witch') playNarratorAudio('witch_wakes', delay);
 
        prevSubPhase.current = sub || '';
     }
@@ -879,6 +896,9 @@ export default function GameRoom() {
     // Check if player is a fellow werewolf (and current player is werewolf)
     const isFellowWerewolf = isWerewolf && role?.team === 'werewolves';
 
+    // Check if player is my lover
+    const isLover = currentPlayer?.loverId === player.id;
+
     // Check if role should be revealed on death
     const revealOnDeath = room?.configuration.revealRoleOnDeath;
     const isDeadAndRevealed = !player.isAlive && revealOnDeath;
@@ -890,6 +910,7 @@ export default function GameRoom() {
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
         <span className="player-info">
           {player.isSheriff && <span className="sheriff-badge">⭐️</span>}
+          {isLover && <span className="lover-badge" title="Your Lover">❤️</span>}
           {isPlayerModerator ? '👁️' : showRole ? role?.emoji : '❓'} {player.name}
         </span>
         <span className="player-role">

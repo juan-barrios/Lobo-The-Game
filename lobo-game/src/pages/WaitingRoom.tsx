@@ -449,16 +449,18 @@ export default function WaitingRoom() {
                   </div>
                   <p className="role-description">{getRole('villager').description}</p>
                 </div>
-                <div className="role-info-card sheriff-card">
-                  <div className="role-info-header">
-                    <span className="role-emoji">⭐️</span>
-                    <span className="role-name">Sheriff (Leader)</span>
+                {currentConfig.enabledRoles.includes('sheriff') && (
+                  <div className="role-info-card sheriff-card">
+                    <div className="role-info-header">
+                      <span className="role-emoji">⭐️</span>
+                      <span className="role-name">Sheriff (Leader)</span>
+                    </div>
+                    <p className="role-description">
+                      Elected on the first day. Their vote counts as 2 during exile voting.
+                      If the Sheriff dies, a new election is held immediately to choose a successor.
+                    </p>
                   </div>
-                  <p className="role-description">
-                    Elected on the first day. Their vote counts as 2 during exile voting.
-                    If the Sheriff dies, a new election is held immediately to choose a successor.
-                  </p>
-                </div>
+                )}
               </div>
             )}
           </>

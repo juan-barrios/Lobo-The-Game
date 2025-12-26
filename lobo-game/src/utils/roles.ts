@@ -130,7 +130,9 @@ export function assignRoles(players: string[], config: { werewolfCount: number; 
   }
 
   // Assign special roles
-  const specialRoles = config.enabledRoles.filter(r => r !== 'werewolf' && r !== 'villager');
+  const specialRoles = config.enabledRoles.filter(
+    r => r !== 'werewolf' && r !== 'villager' && r !== 'sheriff'
+  );
   for (const role of specialRoles) {
     if (playerIndex < shuffledPlayers.length) {
       assignments.set(shuffledPlayers[playerIndex], role);

@@ -521,13 +521,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
       });
       
-      const hasCupid = state.room.configuration.enabledRoles.includes('cupid');
-      
       // Set initial game state
       updates[`rooms/${state.room.code}/status`] = 'playing';
       updates[`rooms/${state.room.code}/phase`] = 'night';
-      // If Cupid is present, they wake up first; otherwise Seer
-      updates[`rooms/${state.room.code}/nightSubPhase`] = hasCupid ? 'cupid' : 'seer';
+
+      // Determine starting sub-phase
+      // Use helper to handle logic including skip-werewolf logic if applicable at start
+      // Note: getNextNightSubPhase(null, ...) handles the sequence start
+      const { nextSubPhase } = getNextNightSubPhase(
+        null,
+        1,
+        state.room.configuration.enabledRoles,
+        state.room.configuration.werewolfCount
+      );
+
+      updates[`rooms/${state.room.code}/nightSubPhase`] = nextSubPhase;
       updates[`rooms/${state.room.code}/round`] = 1;
       
       await update(ref(database), updates);
@@ -590,7 +598,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const { nextSubPhase } = getNextNightSubPhase(
           null,
           newRound,
-          state.room.configuration.enabledRoles
+          state.room.configuration.enabledRoles,
+          state.room.configuration.werewolfCount
         );
         updates[`rooms/${roomCode}/nightSubPhase`] = nextSubPhase;
 
@@ -674,7 +683,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const { nextSubPhase, isEnd } = getNextNightSubPhase(
       state.room.nightSubPhase,
       state.room.round,
-      state.room.configuration.enabledRoles
+      state.room.configuration.enabledRoles,
+      state.room.configuration.werewolfCount
     );
 
     // Calculate Night Kill Target (Werewolves Vote)
