@@ -35,6 +35,7 @@ export default function GameRoom() {
   const [prevLastKilledPlayer, setPrevLastKilledPlayer] = useState<string | null>(null);
   const [seerKnownRoles, setSeerKnownRoles] = useState<Record<string, string>>({});
   const [newlyRevealedRole, setNewlyRevealedRole] = useState<{name: string, roleName: string} | null>(null);
+  const [newlyElectedSheriff, setNewlyElectedSheriff] = useState<Player | null>(null);
   const [narratorPlaying, setNarratorPlaying] = useState(false);
 
   const handleAutoPhaseChange = () => {
@@ -338,8 +339,10 @@ export default function GameRoom() {
             narrator.announce('sheriff_elected');
           }
 
-          const winnerName = room.players.find(p => p.id === winnerId)?.name;
-          alert(`New Sheriff Elected: ${winnerName}`);
+          const winnerPlayer = room.players.find(p => p.id === winnerId);
+          if (winnerPlayer) {
+            setNewlyElectedSheriff(winnerPlayer);
+          }
 
           // Determine Next Step
           if (room.round === 1) {
@@ -804,6 +807,22 @@ export default function GameRoom() {
             </div>
             <p className="role-reveal-desc">{playerRole.description}</p>
             <div className="role-reveal-hint">Tap anywhere to continue</div>
+          </div>
+        </div>
+      )}
+
+      {/* Sheriff Elected Overlay */}
+      {newlyElectedSheriff && (
+        <div className="role-reveal-overlay" onClick={() => setNewlyElectedSheriff(null)}>
+          <div className="role-reveal-card">
+            <div className="role-reveal-title" style={{ color: '#ffd700' }}>Sheriff Elected</div>
+            <div className="role-reveal-emoji" style={{ fontSize: '4rem' }}>⭐️</div>
+            <div className="role-reveal-name">{newlyElectedSheriff.name}</div>
+            <p className="role-reveal-desc">
+              The new Sheriff is {newlyElectedSheriff.name}.
+              Their vote now counts as 2.
+            </p>
+            <div className="role-reveal-hint">Tap to close</div>
           </div>
         </div>
       )}

@@ -44,7 +44,9 @@ export function useGameTimer({ room, isCreator, onTimerEnd, narratorEnabled, nar
       else duration = timers.exile;
     } else if (room.phase === 'night' && room.nightSubPhase) {
       switch (room.nightSubPhase) {
-        case 'werewolves': duration = timers.werewolves; break;
+        case 'werewolves':
+          duration = room.round === 1 ? (timers.werewolvesFirstNight || 15) : timers.werewolves;
+          break;
         case 'witch': duration = timers.witch; break;
         case 'cupid': duration = timers.cupid; break;
         case 'seer': duration = timers.seer; break;

@@ -337,6 +337,15 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
+                        <label>Werewolves (Round 1)</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={currentConfig.timers.werewolvesFirstNight || 15}
+                          onChange={(e) => updateTimer('werewolvesFirstNight', parseInt(e.target.value) || 15)}
+                        />
+                      </div>
+                      <div className="timer-item">
                         <label>Witch</label>
                         <input
                           type="number"
