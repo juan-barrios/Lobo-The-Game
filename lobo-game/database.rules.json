@@ -1,0 +1,119 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null && data.child('schemaVersion').val() == 2",
+        ".write": "auth != null && ((!data.exists() && newData.child('schemaVersion').val() == 2 && newData.child('authority').child('hostUid').val() == auth.uid && newData.child('hostUid').val() == auth.uid) || (data.child('authority').child('hostUid').val() == auth.uid && data.child('players').child(data.child('authority').child('hostPlayerId').val()).child('uid').val() == auth.uid) || data.child('authority').child('moderatorUid').val() == auth.uid)",
+        ".validate": "newData.hasChildren(['schemaVersion','roomCode','status','lifecycleStatus','adminId','hostUid','authority','players','settings','createdAt','expiresAt']) && newData.child('schemaVersion').val() == 2 && newData.child('roomCode').val() == $roomId && newData.child('authority').child('hostPlayerId').val() == newData.child('adminId').val() && newData.child('authority').child('hostUid').val() == newData.child('hostUid').val() && newData.child('players').child(newData.child('adminId').val()).child('uid').val() == newData.child('hostUid').val()",
+        "players": {
+          "$playerId": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && root.child('rooms').child($roomId).child('status').val() == 'lobby' && root.child('rooms').child($roomId).child('lifecycleStatus').val() == 'open' && root.child('rooms').child($roomId).child('expiresAt').val() > now) || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+            ".validate": "newData.hasChildren(['name','uid','isAdmin','joinedAt','removal','presence']) && newData.child('uid').isString() && newData.child('name').isString() && newData.child('name').val().length <= 20 && (newData.child('removal').child('status').val() == 'active' || newData.child('removal').child('status').val() == 'removed' || newData.child('removal').child('status').val() == 'left' || newData.child('removal').child('status').val() == 'abandoned')",
+            "uid": { ".validate": "newData.val() == data.val() || !data.exists()" },
+            "isAdmin": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)" },
+            "isAlive": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)" },
+            "isSheriff": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)" },
+            "presence": {
+              ".write": "auth != null && ((data.parent().child('uid').val() == auth.uid && data.parent().child('removal').child('status').val() == 'active') || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid)",
+              ".validate": "newData.hasChildren(['status','lastSeen']) && (newData.child('status').val() == 'connected' || newData.child('status').val() == 'reconnecting' || newData.child('status').val() == 'disconnected' || newData.child('status').val() == 'removed' || newData.child('status').val() == 'left' || newData.child('status').val() == 'abandoned') && newData.child('lastSeen').isNumber()"
+            },
+            "hasVoted": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid && data.parent().child('removal').child('status').val() == 'active'" },
+            "votedFor": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid && data.parent().child('removal').child('status').val() == 'active'" },
+            "removal": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || data.parent().child('uid').val() == auth.uid)" },
+            "role": { ".validate": "!newData.exists()" },
+            "loverId": { ".validate": "!newData.exists()" }
+          }
+        },
+        "votes": {
+          "$voteId": {
+            ".write": "auth != null && !data.exists() && newData.child('actorUid').val() == auth.uid && newData.child('voterId').isString() && root.child('rooms').child($roomId).child('players').child(newData.child('voterId').val()).child('uid').val() == auth.uid && newData.child('gameInstanceId').val() == root.child('rooms').child($roomId).child('gameInstanceId').val() && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val()",
+            ".validate": "newData.hasChildren(['voterId','targetId','phase','round','actorUid','gameInstanceId','phaseVersion','actionId']) && root.child('rooms').child($roomId).child('players').child(newData.child('targetId').val()).child('isAlive').val() == true"
+          }
+        },
+        "phase": { ".validate": "newData.val() == 'waiting' || newData.val() == 'night' || newData.val() == 'day' || newData.val() == 'voting' || newData.val() == 'finished'" },
+        "lifecycleStatus": { ".validate": "newData.val() == 'open' || newData.val() == 'starting' || newData.val() == 'playing' || newData.val() == 'finished' || newData.val() == 'closed' || newData.val() == 'expired' || newData.val() == 'abandoned'" },
+        "phaseVersion": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() >= data.val())" },
+        "gameInstanceId": { ".validate": "!newData.exists() || newData.isString()" },
+        "pendingDecision": {
+          ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid || (data.child('actorId').isString() && root.child('rooms').child($roomId).child('players').child(data.child('actorId').val()).child('uid').val() == auth.uid && data.child('gameInstanceId').val() == root.child('rooms').child($roomId).child('gameInstanceId').val() && data.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val() && now < data.child('deadlineAt').val()))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['id','type','actorId','gameInstanceId','phaseVersion','createdAt','deadlineAt','status','fallbackAuthority']) && newData.child('gameInstanceId').val() == root.child('rooms').child($roomId).child('gameInstanceId').val() && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val() && (!data.exists() || (newData.child('id').val() == data.child('id').val() && newData.child('type').val() == data.child('type').val() && newData.child('actorId').val() == data.child('actorId').val() && newData.child('gameInstanceId').val() == data.child('gameInstanceId').val() && newData.child('phaseVersion').val() == data.child('phaseVersion').val() && newData.child('deadlineAt').val() == data.child('deadlineAt').val())) && (newData.child('type').val() == 'cupid' || newData.child('type').val() == 'seer' || newData.child('type').val() == 'witch') && (newData.child('status').val() == 'waiting' || newData.child('status').val() == 'actor_disconnected' || newData.child('status').val() == 'fallback_claimed' || newData.child('status').val() == 'resolved'))"
+        },
+        "winners": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)" },
+        "victoryType": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)" },
+        "winnerPlayerIds": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)" }
+      }
+    },
+    "roomActions": {
+      "$roomId": {
+        "$gameId": {
+          "$actionId": {
+            ".read": "auth != null && root.child('rooms').child($roomId).child('players').child(data.child('actorPlayerId').val()).child('uid').val() == auth.uid",
+              ".write": "auth != null && !data.exists() && newData.child('actorUid').val() == auth.uid && newData.child('gameInstanceId').val() == $gameId && root.child('rooms').child($roomId).child('gameInstanceId').val() == $gameId && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val() && root.child('rooms').child($roomId).child('players').child(newData.child('actorPlayerId').val()).child('uid').val() == auth.uid && root.child('rooms').child($roomId).child('players').child(newData.child('actorPlayerId').val()).child('removal').child('status').val() == 'active'"
+          }
+        }
+      }
+    },
+    "roomPrivate": {
+      "$roomId": {
+        ".read": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+        ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+        "players": {
+          "$playerId": {
+            ".read": "auth != null && (data.child('uid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid && root.child('rooms').child($roomId).child('players').child($playerId).child('uid').val() == auth.uid) || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+            "uid": { ".validate": "newData.val() == data.val() || !data.exists()" },
+            "role": {
+              ".read": "auth != null && (data.parent().child('uid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid || (root.child('rooms').child($roomId).child('phase').val() == 'night' && root.child('rooms').child($roomId).child('nightSubPhase').val() == 'seer' && root.child('roomPrivate').child($roomId).child('seerRequests').child(root.child('rooms').child($roomId).child('gameInstanceId').val()).child(auth.uid).child('targetPlayerId').val() == $playerId))",
+              ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)"
+            },
+            "loverId": {
+              ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid || root.child('roomPrivate').child($roomId).child('cupidRequests').child(root.child('rooms').child($roomId).child('gameInstanceId').val()).child(auth.uid).child('player1Id').val() == $playerId || root.child('roomPrivate').child($roomId).child('cupidRequests').child(root.child('rooms').child($roomId).child('gameInstanceId').val()).child(auth.uid).child('player2Id').val() == $playerId)"
+            },
+            "knownRoles": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid" },
+            "seerDiscoveries": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid" },
+            "roleUseState": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid" },
+            "witchAction": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid && data.parent().child('role').val() == 'witch'" },
+            "littleGirlObservationUsed": { ".write": "auth != null && data.parent().child('uid').val() == auth.uid && data.parent().child('role').val() == 'little_girl'" }
+          }
+        },
+        "actorIndex": {
+          "$uid": {
+            ".read": "auth != null && ($uid == auth.uid || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+            ".write": "auth != null && $uid == auth.uid && root.child('rooms').child($roomId).child('players').child(newData.val()).child('uid').val() == auth.uid",
+            ".validate": "newData.isString()"
+          }
+        },
+        "actions": {
+          "$gameId": {
+            "$actionId": {
+              ".read": "auth != null && (data.child('actorUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+              ".write": "auth != null && !data.exists() && newData.child('actorUid').val() == auth.uid && newData.child('gameInstanceId').val() == $gameId && root.child('rooms').child($roomId).child('gameInstanceId').val() == $gameId && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val()"
+            }
+          }
+        },
+        "seerRequests": {
+          "$gameId": {
+            "$uid": {
+              ".read": "auth != null && ($uid == auth.uid || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+              ".write": "auth != null && $uid == auth.uid && !data.exists() && newData.child('actorUid').val() == auth.uid && newData.child('gameInstanceId').val() == $gameId && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val() && root.child('roomPrivate').child($roomId).child('players').child(newData.child('actorPlayerId').val()).child('role').val() == 'seer'"
+            }
+          }
+        },
+        "cupidRequests": {
+          "$gameId": {
+            "$uid": {
+              ".read": "auth != null && ($uid == auth.uid || root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid)",
+              ".write": "auth != null && $uid == auth.uid && !data.exists() && newData.child('actorUid').val() == auth.uid && newData.child('gameInstanceId').val() == $gameId && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val() && root.child('roomPrivate').child($roomId).child('players').child(newData.child('actorPlayerId').val()).child('role').val() == 'cupid'"
+            }
+          }
+        },
+        "game": {
+          "witchAction": { ".write": "auth != null && newData.child('actorUid').val() == auth.uid && root.child('roomPrivate').child($roomId).child('players').child(newData.child('actorId').val()).child('role').val() == 'witch'" },
+          "roleUseState": { ".write": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid || root.child('roomPrivate').child($roomId).child('players').child(root.child('roomPrivate').child($roomId).child('actorIndex').child(auth.uid).val()).child('role').val() == 'witch' || root.child('roomPrivate').child($roomId).child('players').child(root.child('roomPrivate').child($roomId).child('actorIndex').child(auth.uid).val()).child('role').val() == 'hunter')" }
+        }
+      }
+    }
+  }
+}
