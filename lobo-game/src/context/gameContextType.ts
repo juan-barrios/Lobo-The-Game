@@ -1,9 +1,5 @@
 import { createContext } from 'react';
-<<<<<<< HEAD
 import type { DeathCause, GameRoom, GameConfiguration, GamePhase, NightSubPhase, Player } from '../types/game';
-=======
-import type { GameRoom, GameConfiguration, GamePhase, NightSubPhase, Player } from '../types/game';
->>>>>>> origin/main
 
 /**
  * Represents the current state of the game application.
@@ -112,7 +108,6 @@ export interface GameContextType extends GameState {
    *
    * @param playerId - The ID of the player to kill.
    */
-<<<<<<< HEAD
   killPlayer: (playerId: string, cause?: DeathCause, nextPhase?: GamePhase) => Promise<void>;
 
   submitWitchAction: (heal: boolean, poisonTargetId?: string) => Promise<boolean>;
@@ -124,9 +119,6 @@ export interface GameContextType extends GameState {
   skipPendingAction: (actionId: string) => Promise<boolean>;
 
   requestLittleGirlObservation: () => Promise<string | null>;
-=======
-  killPlayer: (playerId: string) => Promise<void>;
->>>>>>> origin/main
 
   /**
    * Ends the game and declares a winner.
@@ -167,7 +159,6 @@ export interface GameContextType extends GameState {
    * @param playerId - The ID of the player to become Sheriff.
    */
   setSheriff: (playerId: string) => Promise<void>;
-<<<<<<< HEAD
 
   inspectAsSeer: (targetId: string) => Promise<string | null>;
 
@@ -176,8 +167,6 @@ export interface GameContextType extends GameState {
   kickPlayer: (playerId: string, reason?: string) => Promise<boolean>;
 
   closeRoom: (reason?: string) => Promise<boolean>;
-=======
->>>>>>> origin/main
 }
 
 export const GameContext = createContext<GameContextType | null>(null);

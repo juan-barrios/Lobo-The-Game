@@ -12,11 +12,7 @@ const SESSION_CHECK_DELAY_MS = 500;
 export default function WaitingRoom() {
   const navigate = useNavigate();
   const { roomCode: roomCodeParam } = useParams<{ roomCode: string }>();
-<<<<<<< HEAD
   const { room, currentPlayer, isCreator, updateConfiguration, startGame, leaveRoom, transferHost, kickPlayer } = useGame();
-=======
-  const { room, currentPlayer, isCreator, updateConfiguration, startGame, leaveRoom } = useGame();
->>>>>>> origin/main
   const [showQR, setShowQR] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
   const [showRolesInfo, setShowRolesInfo] = useState(false);
@@ -188,20 +184,24 @@ export default function WaitingRoom() {
           <button className="btn-share" onClick={handleCopyLink}>
             {copied ? '✓ Copied!' : '📋 Copy Link'}
           </button>
-          <button className="btn-share" onClick={() => setShowQR(!showQR)}>
+          <button className="btn-share" aria-expanded={showQR} aria-controls="room-qr" onClick={() => setShowQR(!showQR)}>
             {showQR ? '✕ Hide QR' : '📱 Show QR'}
           </button>
         </div>
 
         {showQR && (
-          <div className="qr-container">
+          <div className="qr-container" id="room-qr">
             <QRCodeSVG
               value={roomUrl}
+              title={`QR code for joining room ${room.code}`}
+              role="img"
+              aria-label={`QR code for joining room ${room.code}`}
               size={180}
               bgColor="#1e233c"
               fgColor="#ffffff"
               level="M"
             />
+            <p className="qr-alternative">Or open this address: <span>{roomUrl}</span></p>
           </div>
         )}
 
@@ -215,7 +215,6 @@ export default function WaitingRoom() {
                   {player.name}
                   {player.isCreator && <span className="creator-badge">Host</span>}
                   {player.id === currentPlayer.id && <span className="you-badge">You</span>}
-<<<<<<< HEAD
                   <span className={`presence-badge presence-${player.presence?.status ?? 'disconnected'}`}>
                     {player.presence?.status === 'connected' ? 'Online' : player.presence?.status ?? 'Offline'}
                   </span>
@@ -226,9 +225,6 @@ export default function WaitingRoom() {
                     <button type="button" onClick={() => void kickPlayer(player.id)}>Remove</button>
                   </span>
                 )}
-=======
-                </span>
->>>>>>> origin/main
               </div>
             ))}
           </div>
@@ -238,6 +234,7 @@ export default function WaitingRoom() {
           <>
             <button
               className="btn-config"
+              aria-expanded={showConfig}
               onClick={handleToggleConfig}
             >
               ⚙️ Game Configuration
@@ -271,6 +268,7 @@ export default function WaitingRoom() {
                         className={`role-toggle ${
                           currentConfig.enabledRoles.includes(role.id) ? 'active' : ''
                         }`}
+                        aria-pressed={currentConfig.enabledRoles.includes(role.id)}
                         onClick={() => toggleRole(role.id)}
                       >
                         {role.emoji} {role.name}
@@ -283,6 +281,8 @@ export default function WaitingRoom() {
                   <label>Vote Assistance</label>
                   <button
                     className={`toggle-btn ${currentConfig.voteAssistance ? 'active' : ''}`}
+                    aria-label={`Vote assistance: ${currentConfig.voteAssistance ? 'on' : 'off'}`}
+                    aria-pressed={currentConfig.voteAssistance}
                     onClick={() => toggleBooleanConfig('voteAssistance')}
                   >
                     {currentConfig.voteAssistance ? 'ON' : 'OFF'}
@@ -293,6 +293,8 @@ export default function WaitingRoom() {
                   <label>Narrator (Audio)</label>
                   <button
                     className={`toggle-btn ${currentConfig.narratorEnabled ? 'active' : ''}`}
+                    aria-label={`Narrator audio: ${currentConfig.narratorEnabled ? 'on' : 'off'}`}
+                    aria-pressed={currentConfig.narratorEnabled}
                     onClick={() => toggleBooleanConfig('narratorEnabled')}
                   >
                     {currentConfig.narratorEnabled ? 'ON' : 'OFF'}
@@ -316,6 +318,8 @@ export default function WaitingRoom() {
                   <label>Reveal Role on Death</label>
                   <button
                     className={`toggle-btn ${currentConfig.revealRoleOnDeath ? 'active' : ''}`}
+                    aria-label={`Reveal role on death: ${currentConfig.revealRoleOnDeath ? 'on' : 'off'}`}
+                    aria-pressed={currentConfig.revealRoleOnDeath}
                     onClick={() => toggleBooleanConfig('revealRoleOnDeath')}
                   >
                     {currentConfig.revealRoleOnDeath ? 'ON' : 'OFF'}
@@ -327,8 +331,9 @@ export default function WaitingRoom() {
                     <h4>⏱️ Timer Settings (Seconds)</h4>
                     <div className="timer-grid">
                       <div className="timer-item">
-                        <label>Exile Voting</label>
+                        <label htmlFor="timer-exile">Exile Voting</label>
                         <input
+                          id="timer-exile"
                           type="number"
                           min="10"
                           value={currentConfig.timers.exile}
@@ -336,8 +341,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
-                        <label>Sheriff Election</label>
+                        <label htmlFor="timer-sheriff">Sheriff Election</label>
                         <input
+                          id="timer-sheriff"
                           type="number"
                           min="10"
                           value={currentConfig.timers.sheriff}
@@ -345,8 +351,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
-                        <label>Werewolves</label>
+                        <label htmlFor="timer-werewolves">Werewolves</label>
                         <input
+                          id="timer-werewolves"
                           type="number"
                           min="5"
                           value={currentConfig.timers.werewolves}
@@ -354,8 +361,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
-                        <label>Werewolves (Round 1)</label>
+                        <label htmlFor="timer-werewolves-first">Werewolves (Round 1)</label>
                         <input
+                          id="timer-werewolves-first"
                           type="number"
                           min="5"
                           value={currentConfig.timers.werewolvesFirstNight || 15}
@@ -363,8 +371,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
-                        <label>Witch</label>
+                        <label htmlFor="timer-witch">Witch</label>
                         <input
+                          id="timer-witch"
                           type="number"
                           min="5"
                           value={currentConfig.timers.witch}
@@ -372,8 +381,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
-                        <label>Hunter</label>
+                        <label htmlFor="timer-hunter">Hunter</label>
                         <input
+                          id="timer-hunter"
                           type="number"
                           min="5"
                           value={currentConfig.timers.hunter}
@@ -381,8 +391,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                       <div className="timer-item">
-                        <label>Cupid</label>
+                        <label htmlFor="timer-cupid">Cupid</label>
                         <input
+                          id="timer-cupid"
                           type="number"
                           min="5"
                           value={currentConfig.timers.cupid}
@@ -390,8 +401,9 @@ export default function WaitingRoom() {
                         />
                       </div>
                        <div className="timer-item">
-                        <label>Seer</label>
+                        <label htmlFor="timer-seer">Seer</label>
                         <input
+                          id="timer-seer"
                           type="number"
                           min="5"
                           value={currentConfig.timers.seer}
@@ -427,6 +439,7 @@ export default function WaitingRoom() {
 
             <button
               className="btn-roles-info"
+              aria-expanded={showRolesInfo}
               onClick={() => setShowRolesInfo(!showRolesInfo)}
             >
               📖 Roles Explanation

@@ -21,10 +21,6 @@ describe('Role Assignment Logic', () => {
 
     // Add 4 more players (Total 5)
     for (let i = 0; i < 4; i++) {
-<<<<<<< HEAD
-=======
-        const sessionStore = { ...sessionStorage }; // Mock session doesn't persist across our hacky re-renders unless we help it?
->>>>>>> origin/main
         // actually our mock setup clears session per test.
         // We need to simulate distinct players.
 

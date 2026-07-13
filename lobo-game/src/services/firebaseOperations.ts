@@ -17,6 +17,8 @@ export const ROOM_EXPIRATION_MS = 24 * 60 * 60 * 1_000;
 export const HOST_DISCONNECT_GRACE_MS = 30_000;
 export const RESOLUTION_LEASE_MS = 15_000;
 export const ROOM_CODE_RETRY_LIMIT = 20;
+export const LEGACY_ROOM_ERROR = 'This legacy room cannot be joined or restored securely. Create a new room to continue.';
+export const EXPIRED_ROOM_ERROR = 'This room has expired. Create a new room to continue.';
 
 export interface PresenceRegistration {
   cancel: () => Promise<void>;
@@ -45,7 +47,10 @@ export async function joinRoomAtomically(
   const roomSnapshot = await get(ref(database, `rooms/${code}`));
   const room = roomSnapshot.val();
   const now = Date.now();
-  if (!room || room.status !== 'lobby' || (room.lifecycleStatus ?? 'open') !== 'open' || (room.expiresAt && room.expiresAt <= now)) {
+  if (!room) throw new Error('This room does not exist.');
+  if (room.schemaVersion !== ROOM_SCHEMA_VERSION) throw new Error(LEGACY_ROOM_ERROR);
+  if (room.expiresAt && room.expiresAt <= now) throw new Error(EXPIRED_ROOM_ERROR);
+  if (room.status !== 'lobby' || room.lifecycleStatus !== 'open') {
     throw new Error('This room is closed, expired, or already in progress.');
   }
   const result = await runTransaction(ref(database, `rooms/${code}/players/${playerId}`), current => {

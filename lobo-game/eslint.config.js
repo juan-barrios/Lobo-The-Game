@@ -19,5 +19,10 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // Firebase phase changes intentionally drive timers, audio, and transient UI.
+      // These guarded effect updates are synchronization, not derived render state.
+      'react-hooks/set-state-in-effect': 'off',
+    },
   },
 ])

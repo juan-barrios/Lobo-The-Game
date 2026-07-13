@@ -21,7 +21,7 @@ import villagersWinAudio from '../audio/villagers_win.mp3';
 import loversWinAudio from '../audio/lovers_win.mp3';
 import voteTieRevoteAudio from '../audio/vote_tie_revote.mp3';
 import voteTieNoExileAudio from '../audio/vote_tie_no_exile.mp3';
-// Sheriff audios (missing, but mapped)
+// Sheriff audio
 import sheriffElectionStartAudio from '../audio/sheriff_election_start.mp3';
 import sheriffElectedAudio from '../audio/sheriff_elected.mp3';
 import sheriffDiedElectionStartAudio from '../audio/sheriff_died_election_start.mp3';
@@ -71,7 +71,6 @@ const AUDIO_FILES: Record<NarratorEvent, string | undefined> = {
   werewolves_win: werewolvesWinAudio,
   villagers_win: villagersWinAudio,
   lovers_win: loversWinAudio,
-  // These will be undefined until files are added
   vote_tie_revote: voteTieRevoteAudio,
   vote_tie_no_exile: voteTieNoExileAudio,
   sheriff_election_start: sheriffElectionStartAudio,
@@ -132,6 +131,7 @@ class NarratorService {
       };
 
       audio.play().catch(err => {
+        this.currentAudio = null;
         console.error("Audio play failed (autoplay policy?):", err);
         resolve();
       });

@@ -134,6 +134,37 @@ describe('public room and authority rules', () => {
     await assertFails(set(ref(hostDb, `rooms/${ROOM}/phase`), 'day'));
     await assertSucceeds(set(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/phase`), 'day'));
   });
+
+  it('allows authenticated schema-v2 creation and rejects legacy or unauthenticated creation', async () => {
+    const code = '5678';
+    const newRoom = room({
+      roomCode: code,
+      adminId: 'p-new-host',
+      hostUid: 'new-host-uid',
+      authority: { hostPlayerId: 'p-new-host', hostUid: 'new-host-uid' },
+      players: { 'p-new-host': player('new-host-uid', 'New Host', true) },
+    });
+    await assertSucceeds(set(ref(env.authenticatedContext('new-host-uid').database(), `rooms/${code}`), newRoom));
+    await assertFails(set(ref(env.unauthenticatedContext().database(), 'rooms/6789'), { ...newRoom, roomCode: '6789' }));
+    await assertFails(set(ref(env.authenticatedContext('legacy-host').database(), 'rooms/6790'), {
+      ...newRoom,
+      roomCode: '6790',
+      schemaVersion: 1,
+      hostUid: 'legacy-host',
+      authority: { hostPlayerId: 'p-new-host', hostUid: 'legacy-host' },
+      players: { 'p-new-host': player('legacy-host', 'Legacy Host', true) },
+    }));
+  });
+
+  it('denies all client reads and writes to legacy rooms', async () => {
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), 'rooms/9998'), {
+      status: 'lobby',
+      players: { old: { name: 'Legacy player' } },
+    }));
+    const authenticated = env.authenticatedContext(GUEST_UID).database();
+    await assertFails(get(ref(authenticated, 'rooms/9998')));
+    await assertFails(set(ref(authenticated, 'rooms/9998/status'), 'playing'));
+  });
 });
 
 describe('identity, joining, presence, and removal', () => {
@@ -162,6 +193,23 @@ describe('identity, joining, presence, and removal', () => {
     await assertFails(set(ref(guestDb, `roomActions/${ROOM}/${GAME}/a1`), {
       actorUid: GUEST_UID, actorPlayerId: 'p-guest', gameInstanceId: GAME, phaseVersion: 1,
     }));
+  });
+
+  it('allows host kicking and self-leaving but rejects third-party removal', async () => {
+    await assertSucceeds(set(ref(env.authenticatedContext(HOST_UID).database(), `rooms/${ROOM}/players/p-guest/removal`), { status: 'removed' }));
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/players/p-guest/removal`), { status: 'active' }));
+    await assertSucceeds(set(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/players/p-guest/removal`), { status: 'left' }));
+    await assertFails(set(ref(env.authenticatedContext('attacker').database(), `rooms/${ROOM}/players/p-guest/removal`), { status: 'removed' }));
+  });
+
+  it('permits public status reads but denies writes after closure or expiration', async () => {
+    await env.withSecurityRulesDisabled(async context => update(ref(context.database(), `rooms/${ROOM}`), { lifecycleStatus: 'closed', status: 'closed' }));
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(get(ref(guestDb, `rooms/${ROOM}`)));
+    await assertFails(set(ref(guestDb, `rooms/${ROOM}/players/p-guest/presence`), { status: 'connected', lastSeen: Date.now() }));
+    await env.withSecurityRulesDisabled(async context => update(ref(context.database(), `rooms/${ROOM}`), { lifecycleStatus: 'playing', status: 'playing', expiresAt: Date.now() - 1 }));
+    await assertSucceeds(get(ref(guestDb, `rooms/${ROOM}`)));
+    await assertFails(set(ref(guestDb, `rooms/${ROOM}/players/p-guest/presence`), { status: 'connected', lastSeen: Date.now() }));
   });
 });
 
@@ -192,5 +240,15 @@ describe('private role and action isolation', () => {
     await assertSucceeds(set(ref(guestDb, `roomPrivate/${ROOM}/actions/${GAME}/witch-1`), payload));
     await assertSucceeds(get(ref(guestDb, `roomPrivate/${ROOM}/actions/${GAME}/witch-1`)));
     await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/actions/${GAME}/witch-1`)));
+  });
+
+  it('rejects stale phase actions and old game-instance replay', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const base = { actorUid: GUEST_UID, actorPlayerId: 'p-guest', actorId: 'p-guest', phaseVersion: 1 };
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/actions/${GAME}/stale-phase`), { ...base, gameInstanceId: GAME, phaseVersion: 0 }));
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/actions/old-game/stale-game`), { ...base, gameInstanceId: 'old-game' }));
+    await assertFails(set(ref(guestDb, `roomActions/${ROOM}/old-game/replayed`), {
+      actorUid: GUEST_UID, actorPlayerId: 'p-guest', gameInstanceId: 'old-game', phaseVersion: 1,
+    }));
   });
 });

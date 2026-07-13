@@ -45,14 +45,10 @@ describe('Night Kill Logic', () => {
         // Default start: Seer wakes first
         await waitFor(() => expect(admin.current.room?.nightSubPhase).toBe('seer'));
 
-<<<<<<< HEAD
         // Resolve the Seer's authenticated pending decision before advancing.
         const seer = players.find(p => p.role === 'seer')!;
         const seerHook = hooks.find(h => h.current.currentPlayer?.id === seer.id)!;
         await act(async () => { await seerHook.current.inspectAsSeer(wolves[0].id); });
-=======
-        // Skip Seer
->>>>>>> origin/main
         await act(async () => { await admin.current.advanceNightStage(); });
         await waitFor(() => expect(admin.current.room?.nightSubPhase).toBe('werewolves'));
 
@@ -74,14 +70,10 @@ describe('Night Kill Logic', () => {
         await act(async () => { await admin.current.advanceNightStage(); });
 
         await waitFor(() => {
-<<<<<<< HEAD
              // Two wolves now outnumber the single surviving Village player,
              // so centralized victory evaluation ends the game immediately.
              expect(admin.current.room?.phase).toBe('finished');
              expect(admin.current.room?.winners).toBe('werewolves');
-=======
-             expect(admin.current.room?.phase).toBe('day');
->>>>>>> origin/main
         });
 
         // Verify victim is dead

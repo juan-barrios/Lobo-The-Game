@@ -18,20 +18,12 @@ export function useGameTimer({ room, isCreator, onTimerEnd, narratorEnabled, nar
 
   // Key to detect phase changes uniquely
   const phaseKey = room
-<<<<<<< HEAD
     ? `${room.phase}-${room.round}-${room.nightSubPhase || ''}-${room.votingType || ''}-${room.votingAttempt || 0}-${room.activeResolution?.status || ''}`
-=======
-    ? `${room.phase}-${room.round}-${room.nightSubPhase || ''}-${room.votingType || ''}-${room.votingAttempt || 0}`
->>>>>>> origin/main
     : '';
 
   // Timer Configuration Effect
   useEffect(() => {
-<<<<<<< HEAD
     if (!room || !narratorEnabled || room.activeResolution?.status === 'pending') {
-=======
-    if (!room || !narratorEnabled) {
->>>>>>> origin/main
       // We skip setting state here if it's already 0 to avoid loops,
       // but since we depend on phaseKey which is stable, it's fine.
       // However, to satisfy linter about "setState in effect",
@@ -87,11 +79,7 @@ export function useGameTimer({ room, isCreator, onTimerEnd, narratorEnabled, nar
 
   // Timer Tick Effect
   useEffect(() => {
-<<<<<<< HEAD
     if (!room || !narratorEnabled || totalTime === 0 || room.activeResolution?.status === 'pending') return;
-=======
-    if (!room || !narratorEnabled || totalTime === 0) return;
->>>>>>> origin/main
 
     if (narratorPlaying) {
       if (timeLeft > 0) {

@@ -14,11 +14,7 @@ export interface Role {
   id: RoleType;
   name: string;
   nameEs: string;
-<<<<<<< HEAD
   team: RoleTeam;
-=======
-  team: 'werewolves' | 'villagers' | 'lovers';
->>>>>>> origin/main
   emoji: string;
   description: string;
   nightAction: boolean;
@@ -28,11 +24,8 @@ export interface Role {
 export interface Player {
   id: string;
   name: string;
-<<<<<<< HEAD
   uid?: string;
   sessionId?: string;
-=======
->>>>>>> origin/main
   role?: RoleType;
   isAlive: boolean;
   isCreator: boolean;
@@ -40,7 +33,6 @@ export interface Player {
   loverId?: string; // If linked by Cupid
   hasVoted?: boolean;
   votedFor?: string; // Player ID they voted for
-<<<<<<< HEAD
   joinedAt?: number;
   presence?: PlayerPresence;
   removal?: PlayerRemoval;
@@ -151,8 +143,6 @@ export interface RoleUseState {
   witchPoisonUsed: boolean;
   hunterShots: Record<string, boolean>;
   littleGirlObservations: Record<string, number>;
-=======
->>>>>>> origin/main
 }
 
 export interface TimerSettings {
@@ -200,11 +190,8 @@ export interface GameRoom {
   id: string;
   code: string;
   creatorId: string;
-<<<<<<< HEAD
   hostUid?: string;
   authority?: RoomAuthority;
-=======
->>>>>>> origin/main
   players: Player[];
   configuration: GameConfiguration;
   phase: GamePhase;
@@ -217,7 +204,6 @@ export interface GameRoom {
   witchHealUsed: boolean;
   witchKillUsed: boolean;
   witchKillTarget?: string;
-<<<<<<< HEAD
   witchAction?: WitchAction;
   roleUseState: RoleUseState;
   activeResolution?: DeathResolution;
@@ -261,12 +247,6 @@ export interface PlayerPrivateState {
   witchAction?: WitchAction;
   roleUseState?: RoleUseState;
   littleGirlObservationUsed?: boolean;
-=======
-  cupidLinkedPlayers?: [string, string];
-  lastKilledPlayer?: string;
-  winners?: 'werewolves' | 'villagers' | 'lovers';
-  createdAt: Date;
->>>>>>> origin/main
 }
 
 export interface GameState {

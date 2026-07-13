@@ -35,7 +35,8 @@ function room(overrides: Partial<GameRoom> = {}): GameRoom {
       narratorEnabled: true, revealRoleOnDeath: false,
       timers: { exile: 90, sheriff: 60, werewolves: 10, werewolvesFirstNight: 15, witch: 5, hunter: 10, cupid: 10, seer: 10 },
     },
-    createdAt: new Date(), gameInstanceId: 'game-1', phaseVersion: 2, ...overrides,
+    createdAt: new Date(), schemaVersion: 2, lifecycleStatus: 'playing',
+    expiresAt: Date.now() + 60_000, gameInstanceId: 'game-1', phaseVersion: 2, ...overrides,
   };
 }
 

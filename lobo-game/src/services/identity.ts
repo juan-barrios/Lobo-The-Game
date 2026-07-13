@@ -16,6 +16,11 @@ export function requireAuthenticatedActor(
   sessionId: string | null,
 ): ActorContext {
   if (!user || !player || !room || !sessionId) throw new Error('Your authenticated game session is unavailable.');
+  if (room.schemaVersion !== 2) throw new Error('Legacy rooms cannot accept secure game actions.');
+  if (room.lifecycleStatus === 'closed' || room.lifecycleStatus === 'expired' || room.lifecycleStatus === 'abandoned') {
+    throw new Error('This room is no longer active.');
+  }
+  if (room.expiresAt && room.expiresAt <= Date.now()) throw new Error('This room has expired.');
   if (player.uid !== user.uid) throw new Error('This player belongs to a different authenticated session.');
   if (player.sessionId && player.sessionId !== sessionId) throw new Error('This player is active in another browser session.');
   if (player.removal && player.removal.status !== 'active') throw new Error('This player is no longer active in the room.');

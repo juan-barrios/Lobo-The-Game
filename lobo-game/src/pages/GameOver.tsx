@@ -69,24 +69,16 @@ export default function GameOver() {
 
   const winnerDisplay = getWinnerDisplay();
   const playerRole = currentPlayer.role;
-<<<<<<< HEAD
   const didWin = room.winnerPlayerIds
     ? room.winnerPlayerIds.includes(currentPlayer.id)
     : (room.winners === 'werewolves' && playerRole === 'werewolf') ||
       (room.winners === 'villagers' && playerRole !== 'werewolf') ||
       (room.winners === 'lovers' && Boolean(currentPlayer.loverId));
-=======
-  const didWin =
-    (room.winners === 'werewolves' && playerRole === 'werewolf') ||
-    (room.winners === 'villagers' && playerRole !== 'werewolf') ||
-    (room.winners === 'lovers' && currentPlayer.loverId);
->>>>>>> origin/main
 
   // Helper to check if a player is the moderator (admin acting as narrator when narrator is OFF)
   const isModerator = (p: typeof room.players[0]) => 
     p.isCreator && !p.isAlive && !p.role && !room.configuration.narratorEnabled;
 
-<<<<<<< HEAD
   const handlePlayAgain = async () => {
     await resetGame();
     navigate(`/room/${room.code}`);
@@ -94,15 +86,6 @@ export default function GameOver() {
 
   const handleLeave = async () => {
     await leaveRoom();
-=======
-  const handlePlayAgain = () => {
-    resetGame();
-    navigate(`/room/${room.code}`);
-  };
-
-  const handleLeave = () => {
-    leaveRoom();
->>>>>>> origin/main
     navigate('/');
   };
 
@@ -124,7 +107,6 @@ export default function GameOver() {
 
         <div className="players-summary">
           <h3>Final Standings</h3>
-<<<<<<< HEAD
           {room.winners === 'lovers' && (
             <div className="team-section">
               <h4>💕 Independent Lovers</h4>
@@ -135,8 +117,6 @@ export default function GameOver() {
               </div>
             </div>
           )}
-=======
->>>>>>> origin/main
           <div className="team-section">
             <h4>🐺 Werewolves</h4>
             <div className="team-players">

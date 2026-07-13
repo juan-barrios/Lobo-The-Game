@@ -10,11 +10,7 @@ export default function JoinRoom() {
   const [roomExists, setRoomExists] = useState(false);
   const navigate = useNavigate();
   const { roomCode } = useParams<{ roomCode: string }>();
-<<<<<<< HEAD
   const { joinRoom, getRoom, isLoading, error: gameError } = useGame();
-=======
-  const { joinRoom, getRoom } = useGame();
->>>>>>> origin/main
 
   useEffect(() => {
     // Check if room exists
@@ -27,7 +23,19 @@ export default function JoinRoom() {
 
       const room = await getRoom(roomCode);
       if (!room) {
-        setError('Room not found');
+        setError('This room is unavailable. It may not exist or may be a legacy room that cannot be restored securely.');
+        setLoading(false);
+        return;
+      }
+
+      if (room.schemaVersion !== 2) {
+        setError('This legacy room cannot be joined securely. Return home and create a new room.');
+        setLoading(false);
+        return;
+      }
+
+      if (room.lifecycleStatus === 'closed' || room.lifecycleStatus === 'expired' || (room.expiresAt && room.expiresAt <= Date.now())) {
+        setError(room.lifecycleStatus === 'closed' ? 'This room was closed.' : 'This room has expired.');
         setLoading(false);
         return;
       }
@@ -59,8 +67,6 @@ export default function JoinRoom() {
     const success = await joinRoom(roomCode, playerName.trim());
     if (success) {
       navigate(`/room/${roomCode}`);
-    } else {
-      setError('Failed to join room. Please try again.');
     }
   };
 
@@ -91,7 +97,7 @@ export default function JoinRoom() {
             <span className="logo-icon">🐺</span>
             <h1 className="logo-text">Lobo</h1>
           </div>
-          <div className="error-message">{error}</div>
+          <div className="error-message" role="alert">{error}</div>
           <button className="btn-primary" onClick={() => navigate('/')}>
             Go to Home
           </button>
@@ -109,15 +115,12 @@ export default function JoinRoom() {
         </div>
         <p className="tagline">Join Room {roomCode}</p>
 
-<<<<<<< HEAD
-        {(error || gameError) && <div className="error-message">{error || gameError}</div>}
-=======
-        {error && <div className="error-message">{error}</div>}
->>>>>>> origin/main
+        {(gameError || error) && <div className="error-message" role="alert" aria-live="assertive">{gameError || error}</div>}
 
         <div className="form-section">
-          <label className="input-label">Your Name</label>
+          <label className="input-label" htmlFor="join-player-name">Your Name</label>
           <input
+            id="join-player-name"
             type="text"
             className="input-field"
             placeholder="Enter your name..."
@@ -128,13 +131,8 @@ export default function JoinRoom() {
           />
         </div>
 
-<<<<<<< HEAD
         <button className="btn-primary" onClick={handleJoin} disabled={isLoading}>
           {isLoading ? 'Joining…' : 'Join Room'}
-=======
-        <button className="btn-primary" onClick={handleJoin}>
-          Join Room
->>>>>>> origin/main
         </button>
 
         <button className="btn-secondary" onClick={() => navigate('/')}>

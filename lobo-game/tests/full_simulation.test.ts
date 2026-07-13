@@ -44,11 +44,7 @@ describe('Full Game Simulation (End-to-End)', () => {
             await admin.current.updateConfiguration({
                 werewolfCount: 1, // 1 Wolf, 3 Villagers
                 enabledRoles: ['werewolf', 'villager', 'seer'],
-<<<<<<< HEAD
                 narratorEnabled: true // Narration ON keeps the host in the playing roster.
-=======
-                narratorEnabled: false // Admin plays
->>>>>>> origin/main
             });
         });
 
@@ -74,7 +70,6 @@ describe('Full Game Simulation (End-to-End)', () => {
         // `GameContext` sets initial subphase to 'seer' (if seer enabled) in `startGame`.
         expect(admin.current.room?.nightSubPhase).toBe('seer');
 
-<<<<<<< HEAD
         // Seer acts through the authenticated, one-shot private inspection path.
         const seerClient = [admin, p2, p3, p4].find(c => c.current.currentPlayer?.id === seer.id)!;
         let inspectedRole: string | null = null;
@@ -86,29 +81,12 @@ describe('Full Game Simulation (End-to-End)', () => {
         // This scenario deliberately overrides the one-wolf first-night skip so it can exercise voting.
         await act(async () => { await admin.current.setNightSubPhase('werewolves'); });
         await waitFor(() => expect(admin.current.room?.nightSubPhase).toBe('werewolves'));
-=======
-        // Seer acts (Simulation)
-        // We need the Seer's client instance.
-        const seerClient = [admin, p2, p3, p4].find(c => c.current.currentPlayer?.id === seer.id)!;
-
-        // Seer inspects the Wolf (just a query, doesn't change global state usually unless recorded)
-        // The app might record "action taken" to move to next phase.
-        // Looking at `GameContext`: there is NO `submitAction` generic.
-        // `submitVote` is for voting.
-        // Logic for "Next Subphase" usually resides in Admin clicking "Next".
-
-        // Admin moves to Werewolf phase
-        await act(async () => { await admin.current.setNightSubPhase('werewolves'); });
->>>>>>> origin/main
 
         // Werewolves vote to kill a Villager
         const victim = villagers[0];
         const wolfClient = [admin, p2, p3, p4].find(c => c.current.currentPlayer?.id === wolf.id)!;
 
-<<<<<<< HEAD
         await waitFor(() => expect(wolfClient.current.room?.nightSubPhase).toBe('werewolves'));
-=======
->>>>>>> origin/main
         await act(async () => { await wolfClient.current.submitVote(victim.id); });
 
         // Admin finalizes night kill

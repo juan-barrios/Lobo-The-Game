@@ -1,9 +1,5 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-<<<<<<< HEAD
 import { describe, it, expect } from 'vitest';
-=======
-import { describe, it, expect, vi } from 'vitest';
->>>>>>> origin/main
 import React from 'react';
 import { GameProvider } from '../../src/context/GameContext';
 import { useGame } from '../../src/hooks/useGame';
@@ -87,10 +83,6 @@ describe('Lobby Component Integration', () => {
         expect(startBtn).toBeDisabled();
 
         // Inject Player 2 directly into Mock DB
-<<<<<<< HEAD
-=======
-        const { set } = await import('firebase/database'); // This gets the Mocked version
->>>>>>> origin/main
         const { database } = await import('../../src/firebase'); // Mocked db instance
 
         // We need the `ref` mock to work correctly.
@@ -115,10 +107,6 @@ describe('Lobby Component Integration', () => {
         const { update, ref } = await import('firebase/database');
 
         await act(async () => {
-<<<<<<< HEAD
-=======
-            // @ts-ignore
->>>>>>> origin/main
             await update(ref(database, `rooms/${roomCode}/players`), {
                 [p2Id]: p2Data
             });

@@ -114,7 +114,6 @@
   border-radius: 10px;
 }
 
-<<<<<<< HEAD
 .presence-badge { margin-left: .5rem; font-size: .72rem; opacity: .8; text-transform: capitalize; }
 .presence-connected { color: #7ee787; }
 .presence-disconnected, .presence-reconnecting { color: #f2cc60; }
@@ -122,8 +121,6 @@
 .authority-actions { display: flex; gap: .35rem; margin-left: auto; }
 .authority-actions button { min-height: 32px; font-size: .75rem; }
 
-=======
->>>>>>> origin/main
 .player-avatar {
   font-size: 20px;
 }

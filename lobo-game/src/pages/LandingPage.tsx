@@ -8,11 +8,7 @@ export default function LandingPage() {
   const [roomCode, setRoomCode] = useState('');
   const [error, setError] = useState('');
   const navigate = useNavigate();
-<<<<<<< HEAD
   const { createRoom, joinRoom, isLoading, error: gameError } = useGame();
-=======
-  const { createRoom, joinRoom } = useGame();
->>>>>>> origin/main
 
   const handleCreateRoom = async () => {
     if (!playerName.trim()) {
@@ -39,8 +35,6 @@ export default function LandingPage() {
     const success = await joinRoom(roomCode.trim(), playerName.trim());
     if (success) {
       navigate(`/room/${roomCode.trim()}`);
-    } else {
-      setError('Room not found or game already started');
     }
   };
 
@@ -64,15 +58,12 @@ export default function LandingPage() {
         </div>
         <p className="tagline">Los Hombres Lobo de Castronegro</p>
 
-<<<<<<< HEAD
-        {(error || gameError) && <div className="error-message">{error || gameError}</div>}
-=======
-        {error && <div className="error-message">{error}</div>}
->>>>>>> origin/main
+        {(gameError || error) && <div className="error-message" role="alert" aria-live="assertive">{gameError || error}</div>}
 
         <div className="form-section">
-          <label className="input-label">Your Name</label>
+          <label className="input-label" htmlFor="player-name">Your Name</label>
           <input
+            id="player-name"
             type="text"
             className="input-field"
             placeholder="Enter your name..."
@@ -82,20 +73,19 @@ export default function LandingPage() {
           />
         </div>
 
-<<<<<<< HEAD
         <button className="btn-primary" onClick={handleCreateRoom} disabled={isLoading}>
           {isLoading ? 'Please wait…' : 'Create Room'}
-=======
-        <button className="btn-primary" onClick={handleCreateRoom}>
-          Create Room
->>>>>>> origin/main
         </button>
 
         <div className="divider">
           <span>OR</span>
         </div>
 
+        <label className="input-label" htmlFor="room-code">Room Code</label>
         <input
+          id="room-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
           type="text"
           className="input-field code-input"
           placeholder="Enter 4-digit code"
@@ -104,11 +94,7 @@ export default function LandingPage() {
           maxLength={4}
         />
 
-<<<<<<< HEAD
         <button className="btn-secondary" onClick={handleJoinRoom} disabled={isLoading}>
-=======
-        <button className="btn-secondary" onClick={handleJoinRoom}>
->>>>>>> origin/main
           Join Room
         </button>
       </div>

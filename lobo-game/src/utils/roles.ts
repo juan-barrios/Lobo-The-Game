@@ -65,13 +65,8 @@ export const ROLES: Record<RoleType, Role> = {
     nameEs: 'Niña Pequeña',
     team: 'villagers',
     emoji: '👧',
-<<<<<<< HEAD
     description: 'Once per game while the werewolves are awake, you may privately reveal one randomly selected active werewolf for four seconds.',
     nightAction: true,
-=======
-    description: 'You can secretly peek while the werewolves are awake. Be very careful - if the werewolves catch you peeking, they can kill you immediately!',
-    nightAction: false,
->>>>>>> origin/main
     maxCount: 1,
   },
   sheriff: {
