@@ -1,13 +1,20 @@
+<<<<<<< HEAD
 import { useState, useEffect, useRef, useCallback } from 'react';
+=======
+import { useState, useEffect, useRef } from 'react';
+>>>>>>> origin/main
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '../hooks/useGame';
 import { useGameTimer } from '../hooks/useGameTimer';
 import { getRole } from '../utils/roles';
 import { narrator, type NarratorEvent } from '../utils/narrator';
+<<<<<<< HEAD
 import {
   LITTLE_GIRL_OBSERVATION_DURATION_MS,
   PENDING_ACTION_FALLBACK_MS,
 } from '../utils/gameRules';
+=======
+>>>>>>> origin/main
 import ConfirmModal from '../components/ConfirmModal';
 import type { Player, RoleType } from '../types/game';
 import './GameRoom.css';
@@ -26,12 +33,15 @@ export default function GameRoom() {
     killPlayer,
     endGame,
     setSheriff,
+<<<<<<< HEAD
     submitWitchAction,
     submitHunterShot,
     submitSheriffSuccessor,
     skipPendingAction,
     requestLittleGirlObservation,
     inspectAsSeer,
+=======
+>>>>>>> origin/main
   } = useGame();
   const [showRoleReveal, setShowRoleReveal] = useState(false);
   const [hasShownRoleReveal, setHasShownRoleReveal] = useState(false);
@@ -47,6 +57,7 @@ export default function GameRoom() {
   const [newlyRevealedRole, setNewlyRevealedRole] = useState<{name: string, roleName: string} | null>(null);
   const [newlyElectedSheriff, setNewlyElectedSheriff] = useState<Player | null>(null);
   const [narratorPlaying, setNarratorPlaying] = useState(false);
+<<<<<<< HEAD
   const [witchHeal, setWitchHeal] = useState(false);
   const [witchPoisonTarget, setWitchPoisonTarget] = useState<string | undefined>();
   const [littleGirlObservation, setLittleGirlObservation] = useState<string | null>(null);
@@ -61,6 +72,8 @@ export default function GameRoom() {
     const interval = window.setInterval(() => setFallbackNow(Date.now()), 1_000);
     return () => window.clearInterval(interval);
   }, [pendingAction]);
+=======
+>>>>>>> origin/main
 
   const handleAutoPhaseChange = () => {
     // This function mirrors handlePhaseChange but is triggered by Timer
@@ -82,13 +95,23 @@ export default function GameRoom() {
     if (room && currentPlayer?.role === 'seer') {
       try {
         const stored = localStorage.getItem(`lobo_known_roles_${room.code}`);
+<<<<<<< HEAD
         const cached = stored ? JSON.parse(stored) : {};
         setSeerKnownRoles({ ...cached, ...(currentPlayer.knownRoles ?? {}) });
+=======
+        if (stored) {
+          setSeerKnownRoles(JSON.parse(stored));
+        }
+>>>>>>> origin/main
       } catch (e) {
         console.error('Failed to load known roles', e);
       }
     }
+<<<<<<< HEAD
   }, [room, currentPlayer?.role, currentPlayer?.knownRoles]);
+=======
+  }, [room?.code, currentPlayer?.role]);
+>>>>>>> origin/main
 
   // Track lastKilledPlayer changes to trigger animation
   useEffect(() => {
@@ -113,7 +136,11 @@ export default function GameRoom() {
       }
       setPrevLastKilledPlayer(room.lastKilledPlayer || null);
     }
+<<<<<<< HEAD
   }, [room, prevLastKilledPlayer]);
+=======
+  }, [room?.lastKilledPlayer, room?.phase, room?.players, prevLastKilledPlayer]);
+>>>>>>> origin/main
 
   useEffect(() => {
     if (!room || !currentPlayer) {
@@ -170,7 +197,11 @@ export default function GameRoom() {
   const prevSubPhase = useRef<string>(room?.nightSubPhase || '');
   const prevVotingType = useRef<string>(room?.votingType || '');
 
+<<<<<<< HEAD
   const playNarratorAudio = useCallback(async (event: string, delay = 0) => {
+=======
+  const playNarratorAudio = async (event: string, delay = 0) => {
+>>>>>>> origin/main
     if (!room?.configuration.narratorEnabled || !isCreator) return;
 
     setNarratorPlaying(true);
@@ -179,7 +210,11 @@ export default function GameRoom() {
     // We cast string to any because announce expects specific type, but for flexibility we use string here
     await narrator.announce(event as NarratorEvent);
     setNarratorPlaying(false);
+<<<<<<< HEAD
   }, [room?.configuration.narratorEnabled, isCreator]);
+=======
+  };
+>>>>>>> origin/main
 
   useEffect(() => {
     if (!room || !room.configuration.narratorEnabled || !isCreator) return;
@@ -261,7 +296,11 @@ export default function GameRoom() {
 
        prevSubPhase.current = sub || '';
     }
+<<<<<<< HEAD
   }, [room, isCreator, playNarratorAudio]);
+=======
+  }, [room?.phase, room?.nightSubPhase, room?.votingType, room?.round, room?.configuration.narratorEnabled, isCreator]);
+>>>>>>> origin/main
 
   if (!room || !currentPlayer) {
     return null;
@@ -290,6 +329,7 @@ export default function GameRoom() {
   const playingAlivePlayers = alivePlayers.filter(hasRole);
   const playingDeadPlayers = deadPlayers.filter(hasRole);
 
+<<<<<<< HEAD
   const handlePhaseChange = async () => {
     if (room.phase === 'night') {
       // Unified Logic: Always step through sub-phases.
@@ -299,6 +339,17 @@ export default function GameRoom() {
       // If we are in 'day' phase, it usually means Discussion (if votingType=exile) or Election (if votingType=sheriff)
       // If Sheriff Election just finished (or we manually skip), we go to voting.
       await changePhase('voting');
+=======
+  const handlePhaseChange = () => {
+    if (room.phase === 'night') {
+      // Unified Logic: Always step through sub-phases.
+      // GameContext handles death logic on transition to Day.
+      advanceNightStage();
+    } else if (room.phase === 'day') {
+      // If we are in 'day' phase, it usually means Discussion (if votingType=exile) or Election (if votingType=sheriff)
+      // If Sheriff Election just finished (or we manually skip), we go to voting.
+      changePhase('voting');
+>>>>>>> origin/main
     } else if (room.phase === 'voting') {
       // Calculate Votes
       const voteCount = new Map<string, number>();
@@ -395,7 +446,11 @@ export default function GameRoom() {
           }
         } else {
           // Handle Exile Result
+<<<<<<< HEAD
           await killPlayer(winnerId, 'exile', 'night');
+=======
+          killPlayer(winnerId);
+>>>>>>> origin/main
 
           if (room.configuration.narratorEnabled && isCreator) {
             const exiled = room.players.find(p => p.id === winnerId);
@@ -404,6 +459,25 @@ export default function GameRoom() {
             }
           }
 
+<<<<<<< HEAD
+=======
+          setTimeout(() => {
+            const remainingWolves = room.players.filter(
+              p => p.isAlive && p.role === 'werewolf' && p.id !== winnerId
+            ).length;
+            const remainingVillagers = room.players.filter(
+              p => p.isAlive && p.role !== 'werewolf' && p.id !== winnerId
+            ).length;
+
+            if (remainingWolves === 0) {
+              endGame('villagers');
+            } else if (remainingWolves >= remainingVillagers) {
+              endGame('werewolves');
+            } else {
+              changePhase('night');
+            }
+          }, 5000);
+>>>>>>> origin/main
         }
       } else {
         // No votes cast?
@@ -449,6 +523,7 @@ export default function GameRoom() {
     }
   };
 
+<<<<<<< HEAD
   const handleSeerAction = async (targetId: string) => {
     if (currentPlayer.role === 'seer' && isNight && !currentPlayer.hasVoted) {
       const targetPlayer = room.players.find(p => p.id === targetId);
@@ -462,10 +537,27 @@ export default function GameRoom() {
         const newKnown = { ...seerKnownRoles, [targetId]: inspectedRole };
         setSeerKnownRoles(newKnown);
         localStorage.setItem(`lobo_known_roles_${room.code}`, JSON.stringify(newKnown));
+=======
+  const handleSeerAction = (targetId: string) => {
+    if (currentPlayer.role === 'seer' && isNight && !currentPlayer.hasVoted) {
+      const targetPlayer = room.players.find(p => p.id === targetId);
+      if (targetPlayer && targetPlayer.role) {
+        // Reveal role
+        const roleName = getRole(targetPlayer.role).name;
+        setNewlyRevealedRole({ name: targetPlayer.name, roleName });
+
+        // Save to state and storage
+        const newKnown = { ...seerKnownRoles, [targetId]: targetPlayer.role };
+        setSeerKnownRoles(newKnown);
+        localStorage.setItem(`lobo_known_roles_${room.code}`, JSON.stringify(newKnown));
+
+        submitVote(targetId); // Mark action as done
+>>>>>>> origin/main
       }
     }
   };
 
+<<<<<<< HEAD
   const handleWitchAction = async () => {
     const submitted = await submitWitchAction(witchHeal, witchPoisonTarget);
     if (submitted) setSelectedTarget(witchPoisonTarget ?? null);
@@ -485,6 +577,8 @@ export default function GameRoom() {
     else await submitSheriffSuccessor(targetId);
   };
 
+=======
+>>>>>>> origin/main
   const getPhaseDisplay = () => {
     if (isNight) {
         if (!room.configuration.narratorEnabled && room.nightSubPhase) {
@@ -503,7 +597,11 @@ export default function GameRoom() {
   const phaseDisplay = getPhaseDisplay();
 
   const renderTimerBar = () => {
+<<<<<<< HEAD
     if (pendingAction || !room.configuration.narratorEnabled || totalTime === 0) return null;
+=======
+    if (!room.configuration.narratorEnabled || totalTime === 0) return null;
+>>>>>>> origin/main
     const progress = Math.max(0, Math.min(100, (timeLeft / totalTime) * 100));
 
     return (
@@ -523,6 +621,7 @@ export default function GameRoom() {
         <span className="round-text">Round {room.round}</span>
       </div>
 
+<<<<<<< HEAD
       {pendingAction && (
         <div className="pending-action-panel">
           <h3>{pendingAction.type === 'hunter_shot' ? '🔫 Hunter Decision' : '⭐ Sheriff Succession'}</h3>
@@ -564,6 +663,9 @@ export default function GameRoom() {
       )}
 
       {isNight && !pendingAction && (
+=======
+      {isNight && (
+>>>>>>> origin/main
         <div className="night-content">
           {/* MODERATOR VIEW */}
           {isModeratorMode ? (
@@ -608,6 +710,7 @@ export default function GameRoom() {
             </div>
           ) :
 
+<<<<<<< HEAD
           /* LITTLE GIRL VIEW - one private, brief observation per game */
           (currentPlayer.role === 'little_girl' && room.nightSubPhase === 'werewolves') ? (
             <div className="little-girl-action">
@@ -676,6 +779,8 @@ export default function GameRoom() {
             </div>
           ) :
 
+=======
+>>>>>>> origin/main
           /* CUPID VIEW */
           (currentPlayer.role === 'cupid' && room.nightSubPhase === 'cupid') ? (
             <div className="cupid-action">
@@ -748,7 +853,11 @@ export default function GameRoom() {
         </div>
       )}
 
+<<<<<<< HEAD
       {isDay && !pendingAction && (
+=======
+      {isDay && (
+>>>>>>> origin/main
         <div className="day-content">
           <div className="discussion-section">
             <h3>💬 Discussion Time</h3>
@@ -765,7 +874,11 @@ export default function GameRoom() {
         </div>
       )}
 
+<<<<<<< HEAD
       {isVoting && !pendingAction && currentPlayer.isAlive && !isModeratorMode && (
+=======
+      {isVoting && currentPlayer.isAlive && !isModeratorMode && (
+>>>>>>> origin/main
         <div className="voting-content">
           <h3>🗳️ {room.votingType === 'sheriff' ? 'Elect a Sheriff' : 'Vote to Exile'}</h3>
           {(room.votingAttempt || 0) > 0 && (
@@ -801,7 +914,11 @@ export default function GameRoom() {
         </div>
       )}
 
+<<<<<<< HEAD
       {isVoting && !pendingAction && isModeratorMode && (
+=======
+      {isVoting && isModeratorMode && (
+>>>>>>> origin/main
         <div className="moderator-message">
           <span className="moderator-icon">👁️</span>
           <p>You are observing as moderator</p>
@@ -815,7 +932,11 @@ export default function GameRoom() {
         </div>
       )}
 
+<<<<<<< HEAD
       {!pendingAction && !currentPlayer.isAlive && !isModeratorMode && (
+=======
+      {!currentPlayer.isAlive && !isModeratorMode && (
+>>>>>>> origin/main
         <div className="dead-message">
           <span className="dead-icon">👻</span>
           <p>You have been eliminated</p>
@@ -823,7 +944,11 @@ export default function GameRoom() {
         </div>
       )}
 
+<<<<<<< HEAD
       {isCreator && !pendingAction && (
+=======
+      {isCreator && (
+>>>>>>> origin/main
         <div className="creator-controls">
           <button className="btn-phase" onClick={handlePhaseChange}>
             {isNight
@@ -887,6 +1012,7 @@ export default function GameRoom() {
 
   return (
     <div className={`game-container ${phaseDisplay.class}`}>
+<<<<<<< HEAD
       {room.pendingDecision && room.pendingDecision.status !== 'resolved' && (
         <div className="info-box" role="status">
           {room.pendingDecision.status === 'actor_disconnected'
@@ -896,6 +1022,8 @@ export default function GameRoom() {
               : `Waiting for the ${room.pendingDecision.type} decision.`}
         </div>
       )}
+=======
+>>>>>>> origin/main
       <div className="game-card">
         <div className="game-header">
           <div className="room-info">
@@ -1052,7 +1180,10 @@ export default function GameRoom() {
       <div key={player.id} className={`player-row ${!player.isAlive ? 'dead' : ''}`}>
         <span className="player-info">
           {player.isSheriff && <span className="sheriff-badge">⭐️</span>}
+<<<<<<< HEAD
           {player.presence?.status !== 'connected' && <span title={player.presence?.status ?? 'disconnected'}> ⚠️</span>}
+=======
+>>>>>>> origin/main
           {isLover && <span className="lover-badge" title="Your Lover">❤️</span>}
           {isPlayerModerator ? '👁️' : showRole ? role?.emoji : '❓'} {player.name}
         </span>

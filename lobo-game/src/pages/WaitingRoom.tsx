@@ -12,7 +12,11 @@ const SESSION_CHECK_DELAY_MS = 500;
 export default function WaitingRoom() {
   const navigate = useNavigate();
   const { roomCode: roomCodeParam } = useParams<{ roomCode: string }>();
+<<<<<<< HEAD
   const { room, currentPlayer, isCreator, updateConfiguration, startGame, leaveRoom, transferHost, kickPlayer } = useGame();
+=======
+  const { room, currentPlayer, isCreator, updateConfiguration, startGame, leaveRoom } = useGame();
+>>>>>>> origin/main
   const [showQR, setShowQR] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
   const [showRolesInfo, setShowRolesInfo] = useState(false);
@@ -211,6 +215,7 @@ export default function WaitingRoom() {
                   {player.name}
                   {player.isCreator && <span className="creator-badge">Host</span>}
                   {player.id === currentPlayer.id && <span className="you-badge">You</span>}
+<<<<<<< HEAD
                   <span className={`presence-badge presence-${player.presence?.status ?? 'disconnected'}`}>
                     {player.presence?.status === 'connected' ? 'Online' : player.presence?.status ?? 'Offline'}
                   </span>
@@ -221,6 +226,9 @@ export default function WaitingRoom() {
                     <button type="button" onClick={() => void kickPlayer(player.id)}>Remove</button>
                   </span>
                 )}
+=======
+                </span>
+>>>>>>> origin/main
               </div>
             ))}
           </div>

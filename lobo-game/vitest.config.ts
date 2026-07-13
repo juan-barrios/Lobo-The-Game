@@ -8,6 +8,9 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
+<<<<<<< HEAD
     exclude: ['tests/rules/**', 'node_modules/**', 'dist/**'],
+=======
+>>>>>>> origin/main
   },
 });

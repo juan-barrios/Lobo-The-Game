@@ -1,5 +1,9 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
+<<<<<<< HEAD
 import { describe, it, expect } from 'vitest';
+=======
+import { describe, it, expect, vi } from 'vitest';
+>>>>>>> origin/main
 import { GameProvider } from '../../src/context/GameContext';
 import { useGame } from '../../src/hooks/useGame';
 
@@ -72,6 +76,11 @@ describe('Game Start Logic', () => {
     // and manually trigger the listener or just create a new hook instance?
     // Let's use `joinRoom` logic: checking the DB for admin.
 
+<<<<<<< HEAD
+=======
+    const adminId = result.current.room?.creatorId;
+
+>>>>>>> origin/main
     // Simulate "re-login" as Admin
     // We can't easily do this via `joinRoom` because it creates a NEW player.
     // But `GameProvider` reads from sessionStorage on mount.

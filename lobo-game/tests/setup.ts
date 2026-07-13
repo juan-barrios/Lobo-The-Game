@@ -2,6 +2,7 @@ import { vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 // --- In-Memory Database Mock ---
+<<<<<<< HEAD
 type MockSnapshot = {
   val: () => unknown;
   exists: () => boolean;
@@ -11,6 +12,10 @@ type MockListener = (snapshot: MockSnapshot) => void;
 
 const mockDbData: Record<string, unknown> = {};
 const mockListeners: Record<string, MockListener[]> = {};
+=======
+const mockDbData: Record<string, any> = {};
+const mockListeners: Record<string, Function[]> = {};
+>>>>>>> origin/main
 
 // Helper to access nested data
 const getDataAt = (path: string) => {
@@ -18,16 +23,27 @@ const getDataAt = (path: string) => {
   if (!cleanPath) return mockDbData;
 
   const parts = cleanPath.split('/');
+<<<<<<< HEAD
   let current: unknown = mockDbData;
   for (const part of parts) {
     if (typeof current !== 'object' || current === null) return null;
     current = (current as Record<string, unknown>)[part];
+=======
+  let current = mockDbData;
+  for (const part of parts) {
+    if (current === undefined || current === null) return null;
+    current = current[part];
+>>>>>>> origin/main
   }
   return current;
 };
 
 // Helper to set nested data
+<<<<<<< HEAD
 const setDataAt = (path: string, value: unknown) => {
+=======
+const setDataAt = (path: string, value: any) => {
+>>>>>>> origin/main
   const cleanPath = path.replace(/^\/+|\/+$/g, '');
 
   // Handle root
@@ -39,12 +55,20 @@ const setDataAt = (path: string, value: unknown) => {
   }
 
   const parts = cleanPath.split('/');
+<<<<<<< HEAD
   let current: Record<string, unknown> = mockDbData;
+=======
+  let current = mockDbData;
+>>>>>>> origin/main
 
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i];
     if (!current[part] || typeof current[part] !== 'object') current[part] = {};
+<<<<<<< HEAD
     current = current[part] as Record<string, unknown>;
+=======
+    current = current[part];
+>>>>>>> origin/main
   }
 
   const lastPart = parts[parts.length - 1];
@@ -94,12 +118,24 @@ vi.mock('firebase/app', () => ({
 }));
 
 vi.mock('firebase/auth', () => ({
+<<<<<<< HEAD
   getAuth: vi.fn(() => ({ currentUser: { uid: 'test-anonymous-uid', isAnonymous: true } })),
   onAuthStateChanged: vi.fn((_auth, callback) => {
     callback({ uid: 'test-anonymous-uid', isAnonymous: true });
     return vi.fn();
   }),
   signInAnonymously: vi.fn(async () => ({ user: { uid: 'test-anonymous-uid', isAnonymous: true } })),
+=======
+  getAuth: vi.fn(() => ({})),
+}));
+
+vi.mock('firebase/firestore', () => ({
+  getFirestore: vi.fn(() => ({})),
+}));
+
+vi.mock('firebase/storage', () => ({
+  getStorage: vi.fn(() => ({})),
+>>>>>>> origin/main
 }));
 
 vi.mock('firebase/database', () => {
@@ -150,7 +186,11 @@ vi.mock('firebase/database', () => {
         mockListeners[ref].push(callback);
 
         // Initial trigger
+<<<<<<< HEAD
         const data = ref === '.info/connected' ? true : getDataAt(ref);
+=======
+        const data = getDataAt(ref);
+>>>>>>> origin/main
         callback({
             val: () => data,
             exists: () => data !== null && data !== undefined,
@@ -165,6 +205,7 @@ vi.mock('firebase/database', () => {
     remove: vi.fn(async (ref) => {
         setDataAt(ref, null);
         return Promise.resolve();
+<<<<<<< HEAD
     }),
 
     runTransaction: vi.fn(async (targetRef, updater) => {
@@ -191,6 +232,9 @@ vi.mock('firebase/database', () => {
       remove: vi.fn(async () => undefined),
       cancel: vi.fn(async () => undefined),
     })),
+=======
+    })
+>>>>>>> origin/main
   };
 });
 

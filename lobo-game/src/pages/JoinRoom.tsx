@@ -10,7 +10,11 @@ export default function JoinRoom() {
   const [roomExists, setRoomExists] = useState(false);
   const navigate = useNavigate();
   const { roomCode } = useParams<{ roomCode: string }>();
+<<<<<<< HEAD
   const { joinRoom, getRoom, isLoading, error: gameError } = useGame();
+=======
+  const { joinRoom, getRoom } = useGame();
+>>>>>>> origin/main
 
   useEffect(() => {
     // Check if room exists
@@ -105,7 +109,11 @@ export default function JoinRoom() {
         </div>
         <p className="tagline">Join Room {roomCode}</p>
 
+<<<<<<< HEAD
         {(error || gameError) && <div className="error-message">{error || gameError}</div>}
+=======
+        {error && <div className="error-message">{error}</div>}
+>>>>>>> origin/main
 
         <div className="form-section">
           <label className="input-label">Your Name</label>
@@ -120,8 +128,13 @@ export default function JoinRoom() {
           />
         </div>
 
+<<<<<<< HEAD
         <button className="btn-primary" onClick={handleJoin} disabled={isLoading}>
           {isLoading ? 'Joining…' : 'Join Room'}
+=======
+        <button className="btn-primary" onClick={handleJoin}>
+          Join Room
+>>>>>>> origin/main
         </button>
 
         <button className="btn-secondary" onClick={() => navigate('/')}>

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+<<<<<<< HEAD
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -14,6 +15,11 @@
     "test:simulation": "vitest --run tests/full_simulation.test.ts",
     "test:rules:vitest": "vitest --run --config vitest.rules.config.ts",
     "test:rules": "firebase emulators:exec --project demo-lobo-the-game --only database,auth \"npm run test:rules:vitest\""
+=======
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "test": "vitest"
+>>>>>>> origin/main
   },
   "dependencies": {
     "firebase": "^11.9.1",
@@ -25,7 +31,10 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
+<<<<<<< HEAD
     "@firebase/rules-unit-testing": "^4.0.1",
+=======
+>>>>>>> origin/main
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.1",
