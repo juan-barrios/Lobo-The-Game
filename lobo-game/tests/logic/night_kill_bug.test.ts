@@ -57,7 +57,7 @@ describe('Night Kill Logic', () => {
 
         // Wolves Vote
         for (const hook of wolfHooks) {
-            await act(async () => { await hook.current.submitVote(victim.id); });
+            await act(async () => { await hook.current.submitWerewolfVote(victim.id); });
         }
 
         // Night votes are private (P2-6): none may appear in public room data, yet the tally below still works.

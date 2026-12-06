@@ -87,7 +87,7 @@ describe('Full Game Simulation (End-to-End)', () => {
         const wolfClient = [admin, p2, p3, p4].find(c => c.current.currentPlayer?.id === wolf.id)!;
 
         await waitFor(() => expect(wolfClient.current.room?.nightSubPhase).toBe('werewolves'));
-        await act(async () => { await wolfClient.current.submitVote(victim.id); });
+        await act(async () => { await wolfClient.current.submitWerewolfVote(victim.id); });
 
         // Admin finalizes night kill
         // (In a real game, all wolves vote. Here just 1).

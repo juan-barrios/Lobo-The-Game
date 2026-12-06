@@ -474,3 +474,46 @@ describe('private night victim (P2-6 slice 1)', () => {
     await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/players/p-guest/nightVictim`)));
   });
 });
+
+describe('werewolf live votes (P2-7)', () => {
+  const vote = (target: string) => ({
+    targetId: target, actorUid: GUEST_UID, gameInstanceId: GAME, round: 1, phaseVersion: 1, votedAt: Date.now(),
+  });
+  const path = (player = 'p-guest') => `roomPrivate/${ROOM}/wolfVotes/${GAME}/1/${player}`;
+
+  const seedWolves = async () => env.withSecurityRulesDisabled(async context => {
+    const db = context.database();
+    await set(ref(db, `roomPrivate/${ROOM}/players/p-guest/role`), 'werewolf');
+    await set(ref(db, `roomPrivate/${ROOM}/players/p-host/role`), 'villager');
+    await set(ref(db, `roomPrivate/${ROOM}/players/p-other/role`), 'werewolf');
+    await set(ref(db, `roomPrivate/${ROOM}/actorIndex/p-other-uid`), 'p-other');
+    await set(ref(db, `rooms/${ROOM}/players/p-other`), { name: 'Other', uid: 'p-other-uid', isAdmin: false, joinedAt: 1, isAlive: true, removal: { status: 'active' }, presence: { status: 'connected', lastSeen: 1 } });
+    await set(ref(db, `rooms/${ROOM}/nightSubPhase`), 'werewolves');
+  });
+
+  it('lets a wolf cast and change a vote, and lets other wolves and the host read it', async () => {
+    await seedWolves();
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(set(ref(guestDb, path()), vote('p-host')));
+    await assertSucceeds(set(ref(guestDb, path()), vote('p-host')));
+    await assertSucceeds(get(ref(env.authenticatedContext('p-other-uid').database(), `roomPrivate/${ROOM}/wolfVotes/${GAME}/1`)));
+    await assertSucceeds(get(ref(env.authenticatedContext(HOST_UID).database(), `roomPrivate/${ROOM}/wolfVotes/${GAME}/1`)));
+  });
+
+  it('keeps votes from non-wolves and rejects forged, wrong-phase or pack-targeting votes', async () => {
+    await seedWolves();
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(set(ref(guestDb, path()), vote('p-host')));
+    // A non-wolf player cannot vote, and an outsider cannot read.
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/players/p-other/role`), 'villager'));
+    await assertFails(set(ref(env.authenticatedContext('p-other-uid').database(), path('p-other')), { ...vote('p-host'), actorUid: 'p-other-uid' }));
+    await assertFails(get(ref(env.authenticatedContext('p-other-uid').database(), `roomPrivate/${ROOM}/wolfVotes/${GAME}/1`)));
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/players/p-other/role`), 'werewolf'));
+    await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/wolfVotes/${GAME}/1`)));
+    // Cannot vote as another wolf, target a wolf, or vote outside the werewolves sub-phase.
+    await assertFails(set(ref(guestDb, path('p-other')), vote('p-host')));
+    await assertFails(set(ref(guestDb, path()), vote('p-other')));
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/nightSubPhase`), 'seer'));
+    await assertFails(set(ref(guestDb, path()), vote('p-host')));
+  });
+});

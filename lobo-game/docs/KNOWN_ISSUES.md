@@ -377,7 +377,7 @@ These differ from `docs/LOBO_GAME_RULES.md` (the standard rules). Decide and doc
 |---|---|---|
 | Werewolves cannot kill on night 1 ("You cannot kill anyone tonight") | `GameRoom.tsx:581-585` | Wolves kill every night, including night 1 |
 | A lone werewolf skips the night-1 werewolf phase entirely | `gameLogic.ts:20` | Same as above |
-| Wolf vote tie means no kill; votes can't be changed | `GameContext.tsx:1093` | Wolves must agree on a victim |
+| ~~Wolf vote tie means no kill~~ — resolved: wolves see each other's votes, may change them, and a tie is decided at random | `GameContext.tsx` | Wolves must agree on a victim |
 | Day 1 is only the Sheriff election, with no exile vote | `GameRoom.tsx:388-390` | Election, then debate and exile the same day |
 | Sheriff succession is a direct pick, with no re-election | `gameRules.ts:304` | Matches "appoint a successor"; fine |
 | Witch may use both potions in one night | `GameContext.tsx:1345` | Varies by edition; fine if intended |
@@ -418,7 +418,7 @@ These differ from `docs/LOBO_GAME_RULES.md` (the standard rules). Decide and doc
 - [x] P2-4 Auto-victory now sets `lifecycleStatus: finished`, bumps `phaseVersion`, sets `finishedAt`.
 - [x] P2-5 End-game — winner picker + correct copy, available in both modes. Not done: what the no-vote-assistance mode should drive (narration/timers) is still a product decision.
 - [x] P2-6 Roles leaked via public room data — three slices: (1) `nightKillTarget` is private (`roomPrivate/.../game/nightKillTarget` for the host, `players/{witch}/nightVictim` for the Witch); (2) night votes live only in the private `roomActions` receipts (host-readable), night actions write a private `nightActed` marker and nothing public except `updatedAt`, and the rules reject public night votes / `hasVoted` / `votedFor` outside the voting phase; (3) the public `pendingDecision` no longer carries `actorId` (nor an id containing it) — the actor is in `roomPrivate/.../game/pendingDecisionActor` and the rules authorise the actor by matching the decision id. Pure builders (`buildVoteUpdates`, `buildPendingDecisionUpdates`) are unit-tested; each grant is rules-tested. Still visible by design/out of scope: sub-phase timing (`nightSubPhase`), the `actor_disconnected` status combined with public presence, the Hunter's pending action, `revealedRoles`. Not run on several real devices.
-- [ ] P2-7 Wolf votes immutable / tie = no kill — NOT changed: waiting on your decision whether this is intended (see 'Confirm intended').
+- [x] P2-7 Werewolf votes — wolves vote through `submitWerewolfVote` into `roomPrivate/.../wolfVotes/{gameId}/{round}/{playerId}`; every wolf (and the host/moderator) sees who voted for whom live, and a wolf can change their vote until the sub-phase ends. A tie is broken at random (`tallyWerewolfVotes`, unit-tested). Rules-tested (only living wolves write their own vote in the werewolves sub-phase; only wolves and the host read). Not run on several real devices.
 - [~] P3 Cleanup — done: dead '(Dead)' button removed, shared `calculateVoteResult` used, win audio host-only, `Missing_audios.md` deleted, Witch UI state reset per night, dead sheriff branch removed. Not done: duplicate room mapping (`getRoom` vs listener), timers/narrator-off behavior, unused `*_sleeps`/`player_killed` clips.
 - [~] Test gaps 1–5 — partly: added Little Girl view tests and rules tests for the new write shapes. Still missing: multi-night, replay and host-side effect tests.
 - [ ] Rule divergences confirmed and documented

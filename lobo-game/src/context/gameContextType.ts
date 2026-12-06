@@ -93,6 +93,10 @@ export interface GameContextType extends GameState {
    * @param targetId - The ID of the player being voted for or targeted.
    */
   submitVote: (targetId: string) => Promise<void>;
+  /** Casts or changes the current werewolf's night vote. */
+  submitWerewolfVote: (targetId: string) => Promise<void>;
+  /** Live werewolf votes (`voterId -> targetId`); empty unless you are a werewolf or the host. */
+  werewolfVotes: Record<string, string>;
 
   /**
    * Links two players as lovers (Cupid's action).

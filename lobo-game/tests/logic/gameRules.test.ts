@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeathCause, Player, RoleType } from '../../src/types/game';
 import {
+  tallyWerewolfVotes,
   applyWitchConsumption,
   createDeathResolution,
   createRoleUseState,
@@ -244,5 +245,28 @@ describe('existing faction victories and replay state', () => {
       hunterShots: {},
       littleGirlObservations: {},
     });
+  });
+});
+
+describe('tallyWerewolfVotes (P2-7)', () => {
+  const mk = (id: string, role: string, isAlive = true) => ({ id, name: id, role, isAlive } as never);
+  const players = [mk('w1', 'werewolf'), mk('w2', 'werewolf'), mk('v1', 'villager'), mk('v2', 'villager'), mk('dead', 'werewolf', false)];
+
+  it('picks the majority target', () => {
+    const result = tallyWerewolfVotes({ w1: 'v1', w2: 'v1' }, players);
+    expect(result.targetId).toBe('v1');
+    expect(result.counts).toEqual({ v1: 2 });
+  });
+
+  it('breaks a tie at random among the tied targets', () => {
+    expect(tallyWerewolfVotes({ w1: 'v1', w2: 'v2' }, players, () => 0).targetId).toBe('v1');
+    expect(tallyWerewolfVotes({ w1: 'v1', w2: 'v2' }, players, () => 0.99).targetId).toBe('v2');
+    expect(tallyWerewolfVotes({ w1: 'v1', w2: 'v2' }, players, () => 0.5).tiedIds).toEqual(['v1', 'v2']);
+  });
+
+  it('ignores dead or non-wolf voters and dead targets, and returns null with no valid votes', () => {
+    expect(tallyWerewolfVotes({ dead: 'v1', v1: 'v2' }, players).targetId).toBeNull();
+    expect(tallyWerewolfVotes({ w1: 'dead' }, players).targetId).toBeNull();
+    expect(tallyWerewolfVotes({}, players).targetId).toBeNull();
   });
 });

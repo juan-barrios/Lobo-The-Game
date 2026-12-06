@@ -106,6 +106,17 @@
             }
           }
         },
+        "wolfVotes": {
+          "$gameId": {
+            "$round": {
+              ".read": "auth != null && (root.child('rooms').child($roomId).child('authority').child('hostUid').val() == auth.uid || root.child('rooms').child($roomId).child('authority').child('moderatorUid').val() == auth.uid || (root.child('roomPrivate').child($roomId).child('players').child(root.child('roomPrivate').child($roomId).child('actorIndex').child(auth.uid).val()).child('role').val() == 'werewolf'))",
+              "$playerId": {
+                ".write": "auth != null && $playerId == root.child('roomPrivate').child($roomId).child('actorIndex').child(auth.uid).val() && root.child('roomPrivate').child($roomId).child('players').child(root.child('roomPrivate').child($roomId).child('actorIndex').child(auth.uid).val()).child('role').val() == 'werewolf' && root.child('rooms').child($roomId).child('players').child($playerId).child('isAlive').val() != false && root.child('rooms').child($roomId).child('players').child($playerId).child('removal').child('status').val() == 'active' && root.child('rooms').child($roomId).child('expiresAt').val() > now && root.child('rooms').child($roomId).child('lifecycleStatus').val() == 'playing' && root.child('rooms').child($roomId).child('phase').val() == 'night' && root.child('rooms').child($roomId).child('nightSubPhase').val() == 'werewolves' && root.child('rooms').child($roomId).child('gameInstanceId').val() == $gameId && $round == root.child('rooms').child($roomId).child('round').val() + ''",
+                ".validate": "newData.hasChildren(['targetId','actorUid','gameInstanceId','round','phaseVersion']) && newData.child('actorUid').val() == auth.uid && newData.child('gameInstanceId').val() == $gameId && newData.child('phaseVersion').val() == root.child('rooms').child($roomId).child('phaseVersion').val() && root.child('rooms').child($roomId).child('players').child(newData.child('targetId').val()).child('isAlive').val() != false && root.child('roomPrivate').child($roomId).child('players').child(newData.child('targetId').val()).child('role').val() != 'werewolf'"
+              }
+            }
+          }
+        },
         "cupidRequests": {
           "$gameId": {
             "$uid": {

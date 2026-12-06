@@ -23,6 +23,8 @@ export default function GameRoom() {
     changePhase,
     advanceNightStage,
     submitVote,
+    submitWerewolfVote,
+    werewolfVotes,
     linkLovers,
     killPlayer,
     endGame,
@@ -406,7 +408,7 @@ export default function GameRoom() {
 
   const handleNightAction = (targetId: string) => {
     if (isWerewolf && isNight) {
-      submitVote(targetId);
+      submitWerewolfVote(targetId);
       setSelectedTarget(targetId);
     }
   };
@@ -565,23 +567,32 @@ export default function GameRoom() {
                  </div>
               ) : (
                 <>
-                  <p>Choose a villager to eliminate:</p>
+                  <p>Choose a villager to eliminate. Agree with your pack: if the votes tie, the victim is picked at random.</p>
                   <div className="target-list">
                     {alivePlayers
                       .filter(p => p.role !== 'werewolf')
-                      .map(player => (
-                        <button
-                          key={player.id}
-                          className={`target-btn ${selectedTarget === player.id ? 'selected' : ''}`}
-                          onClick={() => handleNightAction(player.id)}
-                          disabled={currentPlayer.hasVoted}
-                        >
-                          👤 {player.name}
-                        </button>
-                      ))}
+                      .map(player => {
+                        const voters = Object.entries(werewolfVotes)
+                          .filter(([, target]) => target === player.id)
+                          .map(([voterId]) => room.players.find(p => p.id === voterId)?.name ?? '?');
+                        return (
+                          <button
+                            key={player.id}
+                            className={`target-btn ${werewolfVotes[currentPlayer.id] === player.id ? 'selected' : ''}`}
+                            onClick={() => handleNightAction(player.id)}
+                          >
+                            👤 {player.name}
+                            {voters.length > 0 && <span className="wolf-voters"> — 🐺 {voters.join(', ')}</span>}
+                          </button>
+                        );
+                      })}
                   </div>
-                  {currentPlayer.hasVoted && (
-                    <p className="vote-submitted">✓ Vote submitted</p>
+                  {werewolfVotes[currentPlayer.id] ? (
+                    <p className="vote-submitted">
+                      ✓ You voted for {room.players.find(p => p.id === werewolfVotes[currentPlayer.id])?.name}. You can change your vote until the night ends.
+                    </p>
+                  ) : (
+                    <p className="hint">You have not voted yet.</p>
                   )}
                 </>
               )}

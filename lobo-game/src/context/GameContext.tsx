@@ -1,4 +1,4 @@
-import { useReducer, type ReactNode, useCallback, useEffect, useRef } from 'react';
+import { useReducer, useState, type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { ref, set, get, onValue, push, update, runTransaction, serverTimestamp } from 'firebase/database';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, database } from '../firebase';
@@ -18,6 +18,7 @@ import {
   skipPendingAction as skipRulePendingAction,
   submitHunterShot as submitRuleHunterShot,
   submitSheriffSuccession,
+  tallyWerewolfVotes,
   validateWitchAction,
   LITTLE_GIRL_USAGE_LIMIT,
   PENDING_ACTION_FALLBACK_MS,
@@ -1113,48 +1114,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let calculatedKillTarget: string | null = null;
 
     if (state.room.nightSubPhase === 'werewolves') {
-      const currentRound = state.room.round;
-      // Night votes are private: read the host-readable action receipts, not public room data.
-      let votes: Vote[] = [];
+      // The werewolves' live votes are private (`roomPrivate/.../wolfVotes`). One vote per wolf,
+      // changeable until the sub-phase ends; a tie is decided at random.
+      let wolfVotes: Record<string, string> = {};
       try {
-        const receiptSnapshot = await get(ref(database, `roomActions/${state.room.code}/${state.room.gameInstanceId}`));
-        votes = (Object.values(receiptSnapshot.val() ?? {}) as Array<Vote & { gameInstanceId?: string }>)
-          .filter(receipt => receipt.gameInstanceId === state.room!.gameInstanceId);
+        const snapshot = await get(ref(database, `roomPrivate/${state.room.code}/wolfVotes/${state.room.gameInstanceId}/${state.room.round}`));
+        const raw = (snapshot.val() ?? {}) as Record<string, { targetId?: string }>;
+        wolfVotes = Object.fromEntries(
+          Object.entries(raw).filter(([, vote]) => typeof vote?.targetId === 'string').map(([voterId, vote]) => [voterId, vote.targetId as string]),
+        );
       } catch (error) {
         dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Unable to read the werewolf votes.' });
         return;
       }
-
-      // Filter votes: Night phase, current round, from Werewolves
-      const werewolfVotes = votes.filter(v =>
-        v.phase === 'night' &&
-        v.round === currentRound &&
-        state.room!.players.find(p => p.id === v.voterId)?.role === 'werewolf'
-      );
-
-      // Tally votes
-      const voteCounts: Record<string, number> = {};
-      werewolfVotes.forEach(v => {
-        voteCounts[v.targetId] = (voteCounts[v.targetId] || 0) + 1;
-      });
-
-      let maxVotes = 0;
-      let candidates: string[] = [];
-
-      Object.entries(voteCounts).forEach(([targetId, count]) => {
-        if (count > maxVotes) {
-          maxVotes = count;
-          candidates = [targetId];
-        } else if (count === maxVotes) {
-          candidates.push(targetId);
-        }
-      });
-
-      // Tie-breaking: If tie, no kill.
-      if (candidates.length === 1) {
-        calculatedKillTarget = candidates[0];
-      }
-      // Else (0 votes or tie) -> null
+      calculatedKillTarget = tallyWerewolfVotes(wolfVotes, state.room.players).targetId;
     }
 
     // Determine the final victim for this night
@@ -1306,8 +1279,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         throw new Error('The game advanced before this action was submitted.');
       }
       if (state.room.phase === 'night') {
-        const allowedRole = state.room.nightSubPhase === 'werewolves' ? 'werewolf'
-          : state.room.nightSubPhase === 'seer' ? 'seer'
+        // Werewolf votes go through submitWerewolfVote (live, changeable, visible to the pack).
+        const allowedRole = state.room.nightSubPhase === 'seer' ? 'seer'
             : state.room.nightSubPhase === 'cupid' ? 'cupid' : null;
         if (!allowedRole || state.currentPlayer.role !== allowedRole) throw new Error('Your role is not eligible during this night stage.');
       } else if (state.room.phase !== 'voting') {
@@ -1354,6 +1327,56 @@ export function GameProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Failed to submit vote' });
     }
   }, [getActor, state.currentPlayer, state.room]);
+
+  /**
+   * A werewolf casts or changes their night vote. Votes are private to the pack (and the host/moderator)
+   * so wolves can coordinate and avoid ties; the latest vote of each wolf is the one that counts.
+   */
+  const submitWerewolfVote = useCallback(async (targetId: string) => {
+    if (!state.currentPlayer || !state.room) return;
+    try {
+      const actor = getActor();
+      validateRoleActor(actor, state.currentPlayer, state.room, 'werewolf', { phase: 'night', nightSubPhase: 'werewolves' });
+      if (!state.room.players.some(player => player.id === targetId && player.isAlive)) throw new Error('Choose a living target');
+      if (state.room.players.some(player => player.id === targetId && player.role === 'werewolf')) throw new Error('Werewolves cannot target their own pack.');
+      await update(ref(database), {
+        [`roomPrivate/${state.room.code}/wolfVotes/${state.room.gameInstanceId}/${state.room.round}/${actor.playerId}`]: {
+          targetId,
+          actorUid: actor.uid,
+          gameInstanceId: actor.gameInstanceId,
+          round: state.room.round,
+          phaseVersion: actor.phaseVersion,
+          votedAt: Date.now(),
+        },
+        [`rooms/${state.room.code}/updatedAt`]: serverTimestamp(),
+      });
+    } catch (error) {
+      console.error('Error submitting werewolf vote:', error);
+      dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Failed to submit vote' });
+    }
+  }, [getActor, state.currentPlayer, state.room]);
+
+  // Live view of the pack's votes for werewolves (and the host/moderator).
+  const [werewolfVotes, setWerewolfVotes] = useState<Record<string, string>>({});
+  const wolfRoom = state.room;
+  const canSeeWolfVotes = Boolean(wolfRoom && state.currentPlayer
+    && (state.currentPlayer.role === 'werewolf' || state.currentPlayer.isCreator));
+  const wolfVoteCode = wolfRoom?.code;
+  const wolfVoteGame = wolfRoom?.gameInstanceId;
+  const wolfVoteRound = wolfRoom?.round;
+  const wolfVoteActive = wolfRoom?.phase === 'night' && wolfRoom.nightSubPhase === 'werewolves';
+  useEffect(() => {
+    if (!canSeeWolfVotes || !wolfVoteActive || !wolfVoteCode || !wolfVoteGame) {
+      setWerewolfVotes({});
+      return;
+    }
+    return onValue(ref(database, `roomPrivate/${wolfVoteCode}/wolfVotes/${wolfVoteGame}/${wolfVoteRound}`), snapshot => {
+      const raw = (snapshot.val() ?? {}) as Record<string, { targetId?: string }>;
+      setWerewolfVotes(Object.fromEntries(
+        Object.entries(raw).filter(([, vote]) => typeof vote?.targetId === 'string').map(([voterId, vote]) => [voterId, vote.targetId as string]),
+      ));
+    }, () => setWerewolfVotes({}));
+  }, [canSeeWolfVotes, wolfVoteActive, wolfVoteCode, wolfVoteGame, wolfVoteRound]);
 
   const inspectAsSeer = useCallback(async (targetId: string): Promise<string | null> => {
     if (!state.room || !state.currentPlayer) return null;
@@ -1860,6 +1883,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`roomPrivate/${state.room.code}/game`] = null;
       updates[`roomPrivate/${state.room.code}/actions`] = null;
       updates[`roomPrivate/${state.room.code}/seerRequests`] = null;
+      updates[`roomPrivate/${state.room.code}/wolfVotes`] = null;
       updates[`roomPrivate/${state.room.code}/cupidRequests`] = null;
       updates[`roomActions/${state.room.code}`] = null;
       updates[`rooms/${state.room.code}/resolutionClaims`] = null;
@@ -2002,6 +2026,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setNightSubPhase,
     advanceNightStage,
     submitVote,
+    submitWerewolfVote,
+    werewolfVotes,
     submitWitchAction,
     submitHunterShot,
     submitSheriffSuccessor,

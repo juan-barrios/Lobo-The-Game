@@ -108,6 +108,32 @@ export function calculateVoteResult(
   return { winnerId: tiedIds.length === 1 ? tiedIds[0] : null, tiedIds, totals };
 }
 
+/**
+ * Tallies the werewolves' night votes (`voterPlayerId -> targetPlayerId`, one live vote each).
+ * Only living werewolves count and only living targets can be chosen. A tie is broken at random.
+ */
+export function tallyWerewolfVotes(
+  votes: Record<string, string>,
+  players: Player[],
+  random: () => number = Math.random,
+): { targetId: string | null; tiedIds: string[]; counts: Record<string, number> } {
+  const counts: Record<string, number> = {};
+  for (const [voterId, targetId] of Object.entries(votes)) {
+    const voter = players.find(player => player.id === voterId);
+    const target = players.find(player => player.id === targetId);
+    if (!voter?.isAlive || voter.role !== 'werewolf' || !target?.isAlive) continue;
+    counts[targetId] = (counts[targetId] ?? 0) + 1;
+  }
+  const max = Math.max(0, ...Object.values(counts));
+  const tiedIds = Object.entries(counts)
+    .filter(([, count]) => count === max && max > 0)
+    .map(([playerId]) => playerId)
+    .sort();
+  if (tiedIds.length === 0) return { targetId: null, tiedIds, counts };
+  const index = Math.min(tiedIds.length - 1, Math.floor(Math.max(0, random()) * tiedIds.length));
+  return { targetId: tiedIds[index], tiedIds, counts };
+}
+
 /** A player still taking part in the room (not kicked, left or abandoned). */
 export function isActivePlayer(player: Player): boolean {
   return (player.removal?.status ?? 'active') === 'active';
