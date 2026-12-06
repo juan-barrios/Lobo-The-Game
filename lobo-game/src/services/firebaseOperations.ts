@@ -216,7 +216,8 @@ export async function resolveRoleDecision(
   now: number,
 ): Promise<void> {
   const result = await runTransaction(ref(database, `rooms/${roomCode}/pendingDecision`), (current: RolePendingDecision | null) => {
-    if (!current || current.type !== expectedType || current.actorId !== actor.playerId) return;
+    // Actor identity is enforced by the database rules via the private decision-actor record.
+    if (!current || current.type !== expectedType) return;
     if (current.gameInstanceId !== actor.gameInstanceId || current.phaseVersion !== actor.phaseVersion) return;
     if (current.status === 'resolved') return current;
     if (current.status === 'fallback_claimed' || current.deadlineAt <= now) return;

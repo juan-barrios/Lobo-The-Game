@@ -6,6 +6,7 @@ import type { DeathCause, DeathEvent, GameRoom, Player, GameConfiguration, GameP
 import { generateRoomCode, assignRoles, validateComposition } from '../utils/roles';
 import { getNextNightSubPhase } from '../utils/gameLogic';
 import { buildVoteUpdates } from '../utils/voteUpdates';
+import { buildPendingDecisionUpdates } from '../utils/pendingDecision';
 import {
   applyWitchConsumption,
   createDeathResolution,
@@ -95,32 +96,6 @@ const initialState: GameState = {
 };
 
 /** Safety margin covering narrator audio before a role is woken; the host tightens it once the audio ends. */
-const ROLE_AUDIO_GRACE_MS = 30_000;
-
-function createRolePendingDecision(
-  subPhase: NightSubPhase | null,
-  players: Player[],
-  configuration: GameConfiguration,
-  gameInstanceId: string,
-  phaseVersion: number,
-  now = Date.now(),
-): RolePendingDecision | null {
-  if (subPhase !== 'cupid' && subPhase !== 'seer' && subPhase !== 'witch') return null;
-  const actor = players.find(player => player.role === subPhase && player.isAlive);
-  if (!actor) return null;
-  return {
-    id: `${gameInstanceId}:${phaseVersion}:${subPhase}:${actor.id}`,
-    type: subPhase,
-    actorId: actor.id,
-    gameInstanceId,
-    phaseVersion,
-    createdAt: now,
-    deadlineAt: now + configuration.timers[subPhase] * 1_000 + (configuration.narratorEnabled ? ROLE_AUDIO_GRACE_MS : 0),
-    status: 'waiting',
-    fallbackAuthority: 'host_or_moderator',
-  };
-}
-
 
 /**
  * Reducer function to handle local state updates.
@@ -767,13 +742,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       );
 
       updates[`rooms/${state.room.code}/nightSubPhase`] = nextSubPhase;
-      updates[`rooms/${state.room.code}/pendingDecision`] = createRolePendingDecision(
+      Object.assign(updates, buildPendingDecisionUpdates(state.room.code,
         nextSubPhase,
         assignedPlayers,
         startConfiguration,
         gameInstanceId,
         nextPhaseVersion,
-      );
+      ));
       updates[`rooms/${state.room.code}/round`] = 1;
       updates[`rooms/${state.room.code}/roleUseState`] = null;
       updates[`roomPrivate/${state.room.code}/game/roleUseState`] = newRoleUseState;
@@ -886,13 +861,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
           state.room.configuration.werewolfCount
         );
         updates[`rooms/${roomCode}/nightSubPhase`] = nextSubPhase;
-        updates[`rooms/${roomCode}/pendingDecision`] = createRolePendingDecision(
+        Object.assign(updates, buildPendingDecisionUpdates(roomCode,
           nextSubPhase,
           state.room.players,
           state.room.configuration,
           state.room.gameInstanceId!,
           (state.room.phaseVersion ?? 0) + 1,
-        );
+        ));
 
         // Reset votes for night
         state.room.players.forEach(p => {
@@ -1037,13 +1012,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
           updates[`rooms/${roomCode}/nightSubPhase`] = nextSubPhase;
           const nextPhaseVersion = (state.room.phaseVersion ?? 0) + 1;
           updates[`rooms/${roomCode}/phaseVersion`] = nextPhaseVersion;
-          updates[`rooms/${roomCode}/pendingDecision`] = createRolePendingDecision(
+          Object.assign(updates, buildPendingDecisionUpdates(roomCode,
             nextSubPhase,
             result.players,
             state.room.configuration,
             state.room.gameInstanceId!,
             nextPhaseVersion,
-          );
+          ));
           updates[`rooms/${roomCode}/nightKillTarget`] = null;
           updates[`roomPrivate/${roomCode}/game/nightKillTarget`] = null;
           updates[`rooms/${roomCode}/witchAction`] = null;
@@ -1257,13 +1232,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${state.room.code}/nightSubPhase`] = nextSubPhase;
       const nextPhaseVersion = (state.room.phaseVersion ?? 0) + 1;
       updates[`rooms/${state.room.code}/phaseVersion`] = nextPhaseVersion;
-      updates[`rooms/${state.room.code}/pendingDecision`] = createRolePendingDecision(
+      Object.assign(updates, buildPendingDecisionUpdates(state.room.code,
         nextSubPhase,
         state.room.players,
         state.room.configuration,
         state.room.gameInstanceId!,
         nextPhaseVersion,
-      );
+      ));
       updates[`rooms/${state.room.code}/updatedAt`] = serverTimestamp();
 
       // Reset player vote status for the new sub-phase (so next role can act)
@@ -1292,17 +1267,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
         await claimRoleDecisionFallback(state.room.code, actor, Date.now());
       }
       const nextPhaseVersion = (state.room.phaseVersion ?? 0) + 1;
-      await update(ref(database, `rooms/${state.room.code}`), {
-        nightSubPhase: subPhase,
-        phaseVersion: nextPhaseVersion,
-        pendingDecision: createRolePendingDecision(
+      await update(ref(database), {
+        [`rooms/${state.room.code}/nightSubPhase`]: subPhase,
+        [`rooms/${state.room.code}/phaseVersion`]: nextPhaseVersion,
+        ...buildPendingDecisionUpdates(
+          state.room.code,
           subPhase,
           state.room.players,
           state.room.configuration,
           state.room.gameInstanceId!,
           nextPhaseVersion,
         ),
-        updatedAt: serverTimestamp(),
+        [`rooms/${state.room.code}/updatedAt`]: serverTimestamp(),
       });
     } catch (error) {
       console.error('Error setting night subphase:', error);
@@ -1989,7 +1965,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const decision = state.room?.pendingDecision;
     if (!state.room || !decision || !isCreator) return;
-    const actor = state.room.players.find(player => player.id === decision.actorId);
+    // The host knows every role; the public decision no longer names its actor.
+    const actor = state.room.players.find(player => player.role === decision.type && player.isAlive);
     const disconnected = ['disconnected', 'reconnecting', 'removed', 'left', 'abandoned'].includes(actor?.presence?.status ?? 'disconnected');
     const nextStatus = disconnected ? 'actor_disconnected' : 'waiting';
     if ((decision.status !== 'waiting' && decision.status !== 'actor_disconnected') || decision.status === nextStatus) return;

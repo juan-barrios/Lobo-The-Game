@@ -82,7 +82,6 @@ export type PendingActionType = 'hunter_shot' | 'sheriff_succession';
 export interface RolePendingDecision {
   id: string;
   type: 'cupid' | 'seer' | 'witch';
-  actorId: string;
   gameInstanceId: string;
   phaseVersion: number;
   createdAt: number;

@@ -112,14 +112,27 @@ describe('public room and authority rules', () => {
   it('allows only the eligible actor to resolve a current role decision', async () => {
     const now = Date.now();
     await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/pendingDecision`), {
-      id: 'decision-1', type: 'seer', actorId: 'p-guest', gameInstanceId: GAME, phaseVersion: 1,
+      id: 'decision-1', type: 'seer', gameInstanceId: GAME, phaseVersion: 1,
       createdAt: now, deadlineAt: now + 10_000, status: 'waiting', fallbackAuthority: 'host_or_moderator',
+    }));
+    // The actor lives in private data, tied to this exact decision id (P2-6).
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/game/pendingDecisionActor`), {
+      decisionId: 'decision-1', actorId: 'p-guest', actorUid: GUEST_UID,
     }));
     await assertSucceeds(update(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/pendingDecision`), {
       status: 'resolved', submittedAt: now + 1, resolvedAt: now + 1,
     }));
     await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/pendingDecision/status`), 'waiting'));
     await assertFails(set(ref(env.authenticatedContext('attacker').database(), `rooms/${ROOM}/pendingDecision/status`), 'resolved'));
+    // A stale actor record for an older decision no longer authorises anything.
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/game/pendingDecisionActor/decisionId`), 'old-decision'));
+    await assertFails(set(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/pendingDecision/status`), 'resolved'));
+    // The public decision may not carry the actor.
+    const hostDb = env.authenticatedContext(HOST_UID).database();
+    await assertFails(set(ref(hostDb, `rooms/${ROOM}/pendingDecision`), {
+      id: 'decision-2', type: 'seer', actorId: 'p-guest', gameInstanceId: GAME, phaseVersion: 1,
+      createdAt: now, deadlineAt: now + 10_000, status: 'waiting', fallbackAuthority: 'host_or_moderator',
+    }));
   });
 
   it('transfers host atomically and rejects the former host afterward', async () => {
@@ -393,8 +406,12 @@ describe('role decision deadline (P1-2)', () => {
   const seedDecision = async () => {
     const now = Date.now();
     await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/pendingDecision`), {
-      id: 'decision-1', type: 'seer', actorId: 'p-guest', gameInstanceId: GAME, phaseVersion: 1,
+      id: 'decision-1', type: 'seer', gameInstanceId: GAME, phaseVersion: 1,
       createdAt: now, deadlineAt: now + 10_000, status: 'waiting', fallbackAuthority: 'host_or_moderator',
+    }));
+    // The actor lives in private data, tied to this exact decision id (P2-6).
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/game/pendingDecisionActor`), {
+      decisionId: 'decision-1', actorId: 'p-guest', actorUid: GUEST_UID,
     }));
     return now;
   };
