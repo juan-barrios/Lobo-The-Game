@@ -911,6 +911,16 @@ export default function GameRoom() {
           </button>
         </div>
 
+        {currentPlayer.loverId && (() => {
+          const partner = room.players.find(player => player.id === currentPlayer.loverId);
+          return partner ? (
+            <div className="info-box lover-notice" role="status">
+              ❤️ You are in love with <strong>{partner.name}</strong>
+              {partner.isAlive ? '.' : ' (who has died).'} If one of you dies, the other dies too.
+            </div>
+          ) : null;
+        })()}
+
         {showRoleInfo && playerRole && (
           <div className="role-card">
             <div className="role-header">

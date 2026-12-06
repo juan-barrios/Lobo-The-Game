@@ -410,7 +410,7 @@ These differ from `docs/LOBO_GAME_RULES.md` (the standard rules). Decide and doc
 - [x] P1-5 Sheriff election not gated by config — election (both phase-change paths) and the double vote now require `sheriff` in `enabledRoles`; otherwise round 1 goes straight to an exile vote. No test yet.
 - [x] P1-6 Removed players dealt roles / counted alive — `isActivePlayer` used in `startGame`, lobby counts and `evaluateVictory`.
 - [x] P1-7 Role drop + biased shuffle — Fisher–Yates, and `validateComposition` shared by lobby and `startGame` (applies from 4 playing players).
-- [ ] P1-8 Lovers never informed
+- [x] P1-8 Lovers never informed — `GameRoom.tsx` shows a persistent ❤️ banner naming the partner (no team shown) to each lover, visible to non-creators. UI only; no automated or multi-device test.
 - [ ] P1-8b Reveal-on-death non-functional
 - [ ] P2-1 Stale / single death banner
 - [ ] P2-2 Exile animation never shows
