@@ -308,7 +308,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
           } : undefined,
           pendingDecision: roomData.pendingDecision,
           cupidLinkedPlayers: roomData.cupidLinkedPlayers ?? privateGame.cupidLinkedPlayers,
-          nightKillTarget: roomData.nightKillTarget,
+          // P2-6: the kill target is private. The host reads the game copy; the Witch gets a per-night copy.
+          nightKillTarget: roomData.nightKillTarget
+            ?? (privateGame.nightKillTarget as string | undefined)
+            ?? (ownPrivate?.nightVictim
+              && ownPrivate.nightVictim.gameInstanceId === roomData.gameInstanceId
+              && ownPrivate.nightVictim.round === roomData.round
+              ? ownPrivate.nightVictim.victimId
+              : undefined),
           lastKilledPlayer: roomData.lastKilledPlayer,
           lastNightDeaths: roomData.lastNightDeaths ?? [],
           lastExile: roomData.lastExile,
@@ -1009,6 +1016,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (result.resolution.nextPhase === 'day') {
           updates[`rooms/${roomCode}/votingType`] = state.room.round === 1 && state.room.configuration.enabledRoles.includes('sheriff') ? 'sheriff' : 'exile';
           updates[`rooms/${roomCode}/nightKillTarget`] = null;
+          updates[`roomPrivate/${roomCode}/game/nightKillTarget`] = null;
           updates[`rooms/${roomCode}/witchAction`] = null;
           updates[`roomPrivate/${roomCode}/game/witchAction`] = null;
           state.room.players.filter(player => player.role === 'witch').forEach(witch => {
@@ -1034,6 +1042,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
             nextPhaseVersion,
           );
           updates[`rooms/${roomCode}/nightKillTarget`] = null;
+          updates[`roomPrivate/${roomCode}/game/nightKillTarget`] = null;
           updates[`rooms/${roomCode}/witchAction`] = null;
           updates[`roomPrivate/${roomCode}/game/witchAction`] = null;
           updates[`rooms/${roomCode}/votingType`] = null;
@@ -1167,7 +1176,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     const updates: Record<string, unknown> = {};
     if (calculatedKillTarget !== null) {
-       updates[`rooms/${state.room.code}/nightKillTarget`] = calculatedKillTarget;
+      // Never published in `rooms/`: host copy plus a per-night copy for the Witch only.
+      updates[`roomPrivate/${state.room.code}/game/nightKillTarget`] = calculatedKillTarget;
+      state.room.players.filter(player => player.role === 'witch').forEach(witch => {
+        updates[`roomPrivate/${state.room!.code}/players/${witch.id}/nightVictim`] = {
+          gameInstanceId: state.room!.gameInstanceId,
+          round: state.room!.round,
+          victimId: calculatedKillTarget,
+        };
+      });
     }
 
     if (isEnd) {
@@ -1837,6 +1854,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${state.room.code}/round`] = 0;
       updates[`rooms/${state.room.code}/votes`] = [];
       updates[`rooms/${state.room.code}/nightKillTarget`] = null;
+      updates[`roomPrivate/${state.room.code}/game/nightKillTarget`] = null;
       updates[`rooms/${state.room.code}/witchHealUsed`] = false;
       updates[`rooms/${state.room.code}/witchKillUsed`] = false;
       updates[`rooms/${state.room.code}/witchKillTarget`] = null;
@@ -1877,6 +1895,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/seerDiscoveries`] = null;
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/witchAction`] = null;
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/roleUseState`] = null;
+        updates[`roomPrivate/${state.room!.code}/players/${p.id}/nightVictim`] = null;
+        updates[`roomPrivate/${state.room!.code}/players/${p.id}/littleGirlResult`] = null;
       });
       
       await update(ref(database), updates);

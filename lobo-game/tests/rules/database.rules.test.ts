@@ -410,3 +410,19 @@ describe('public death information (P1-8b, P2-1, P2-2)', () => {
     await assertSucceeds(get(ref(guestDb, `rooms/${ROOM}/revealedRoles`)));
   });
 });
+
+describe('private night victim (P2-6 slice 1)', () => {
+  it('lets the host store the kill target and only the Witch read her copy', async () => {
+    const hostDb = env.authenticatedContext(HOST_UID).database();
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const victim = { gameInstanceId: GAME, round: 1, victimId: 'p-host' };
+    await assertSucceeds(update(ref(hostDb), {
+      [`roomPrivate/${ROOM}/game/nightKillTarget`]: 'p-host',
+      [`roomPrivate/${ROOM}/players/p-guest/nightVictim`]: victim,
+    }));
+    await assertSucceeds(get(ref(guestDb, `roomPrivate/${ROOM}/players/p-guest/nightVictim`)));
+    await assertFails(get(ref(guestDb, `roomPrivate/${ROOM}/game/nightKillTarget`)));
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/players/p-guest/nightVictim`), { ...victim, victimId: 'p-guest' }));
+    await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/players/p-guest/nightVictim`)));
+  });
+});
