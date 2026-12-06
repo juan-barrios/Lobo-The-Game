@@ -210,6 +210,12 @@ export interface GameRoom {
   pendingDecision?: RolePendingDecision;
   cupidLinkedPlayers?: [string, string];
   lastKilledPlayer?: string;
+  /** Players who died in the most recent night resolution (empty/missing = quiet night). */
+  lastNightDeaths?: string[];
+  /** Most recent exile, used to trigger the exile animation. */
+  lastExile?: { playerId: string; round: number };
+  /** Roles revealed on death when `revealRoleOnDeath` is on. */
+  revealedRoles?: Record<string, RoleType>;
   winners?: Exclude<VictoryType, 'manual'>;
   victoryType?: VictoryType;
   winnerPlayerIds?: string[];

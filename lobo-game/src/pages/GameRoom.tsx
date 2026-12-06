@@ -5,6 +5,7 @@ import { useGameTimer } from '../hooks/useGameTimer';
 import { getRole } from '../utils/roles';
 import { narrator, type NarratorEvent } from '../utils/narrator';
 import {
+  calculateVoteResult,
   LITTLE_GIRL_OBSERVATION_DURATION_MS,
   PENDING_ACTION_FALLBACK_MS,
 } from '../utils/gameRules';
@@ -41,9 +42,10 @@ export default function GameRoom() {
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
   const [selectedCupidTargets, setSelectedCupidTargets] = useState<string[]>([]);
   const [showEndGameConfirm, setShowEndGameConfirm] = useState(false);
+  const [endGameWinner, setEndGameWinner] = useState<'villagers' | 'werewolves' | 'lovers'>('villagers');
   const [showExileAnimation, setShowExileAnimation] = useState(false);
   const [exiledPlayerForAnim, setExiledPlayerForAnim] = useState<Player | null>(null);
-  const [prevLastKilledPlayer, setPrevLastKilledPlayer] = useState<string | null>(null);
+  const [prevLastExileKey, setPrevLastExileKey] = useState<string | null>(null);
   const [seerKnownRoles, setSeerKnownRoles] = useState<Record<string, string>>({});
   const [newlyRevealedRole, setNewlyRevealedRole] = useState<{name: string, roleName: string} | null>(null);
   const [newlyElectedSheriff, setNewlyElectedSheriff] = useState<Player | null>(null);
@@ -91,30 +93,29 @@ export default function GameRoom() {
     }
   }, [room, currentPlayer?.role, currentPlayer?.knownRoles]);
 
-  // Track lastKilledPlayer changes to trigger animation
+  // Reset the Witch's local choices whenever a new night starts.
+  const witchResetKey = `${room?.gameInstanceId}:${room?.round}`;
   useEffect(() => {
-    if (!room) return;
+    setWitchHeal(false);
+    setWitchPoisonTarget(undefined);
+  }, [witchResetKey]);
 
-    if (room.lastKilledPlayer !== prevLastKilledPlayer) {
-      // Only show animation if we are in voting phase (exile)
-      // and a new player was killed.
-      if (room.phase === 'voting' && room.lastKilledPlayer) {
-        const exiledPlayer = room.players.find(p => p.id === room.lastKilledPlayer);
-        if (exiledPlayer) {
-          setExiledPlayerForAnim(exiledPlayer);
-          setShowExileAnimation(true);
-
-          // Auto hide after animation (5s)
-          const timer = setTimeout(() => {
-            setShowExileAnimation(false);
-            setExiledPlayerForAnim(null);
-          }, 5000);
-          return () => clearTimeout(timer);
-        }
-      }
-      setPrevLastKilledPlayer(room.lastKilledPlayer || null);
-    }
-  }, [room, prevLastKilledPlayer]);
+  // Exile animation: keyed off the dedicated lastExile marker, not the (already advanced) phase.
+  const lastExileKey = room?.lastExile ? `${room.lastExile.round}:${room.lastExile.playerId}` : null;
+  const lastExilePlayerId = room?.lastExile?.playerId;
+  useEffect(() => {
+    if (!lastExileKey || !lastExilePlayerId || lastExileKey === prevLastExileKey) return;
+    setPrevLastExileKey(lastExileKey);
+    const exiledPlayer = room?.players.find(p => p.id === lastExilePlayerId);
+    if (!exiledPlayer) return;
+    setExiledPlayerForAnim(exiledPlayer);
+    setShowExileAnimation(true);
+    const timer = setTimeout(() => {
+      setShowExileAnimation(false);
+      setExiledPlayerForAnim(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [lastExileKey, lastExilePlayerId, prevLastExileKey, room?.players]);
 
   useEffect(() => {
     if (!room || !currentPlayer) {
@@ -210,11 +211,7 @@ export default function GameRoom() {
            if (isSheriffElection) {
               // Delay slightly to prevent overlap
               setTimeout(() => {
-                 if (room.round === 1) {
-                   playNarratorAudio('sheriff_election_start');
-                 } else {
-                   playNarratorAudio('sheriff_died_election_start');
-                 }
+                 playNarratorAudio('sheriff_election_start');
               }, 1000);
            }
         });
@@ -303,32 +300,13 @@ export default function GameRoom() {
       await changePhase('voting');
     } else if (room.phase === 'voting') {
       // Calculate Votes
-      const voteCount = new Map<string, number>();
       const isSheriffElection = room.votingType === 'sheriff';
-
-      room.votes.forEach(vote => {
-        let weight = 1;
-        // Apply Sheriff x2 weight only during Exile votes
-        if (!isSheriffElection && room.configuration.enabledRoles.includes('sheriff')) {
-           const voter = room.players.find(p => p.id === vote.voterId);
-           if (voter && voter.isSheriff) {
-             weight = 2;
-           }
-        }
-        voteCount.set(vote.targetId, (voteCount.get(vote.targetId) ?? 0) + weight);
-      });
-
-      let maxVotes = 0;
-      let candidates: string[] = [];
-
-      voteCount.forEach((count, playerId) => {
-        if (count > maxVotes) {
-          maxVotes = count;
-          candidates = [playerId];
-        } else if (count === maxVotes) {
-          candidates.push(playerId);
-        }
-      });
+      const tally = calculateVoteResult(
+        room.votes,
+        room.players,
+        !isSheriffElection && room.configuration.enabledRoles.includes('sheriff'),
+      );
+      let candidates = tally.tiedIds;
 
       // Handle Tie
       if (candidates.length > 1) {
@@ -755,13 +733,18 @@ export default function GameRoom() {
           <div className="discussion-section">
             <h3>💬 Discussion Time</h3>
             <p>Discuss with other players to find the werewolves!</p>
-            {room.lastKilledPlayer && (
+            {(room.lastNightDeaths ?? []).length > 0 ? (
               <div className="death-announcement">
                 <span>💀</span>
-                <p>
-                  {room.players.find(p => p.id === room.lastKilledPlayer)?.name} was killed last night!
-                </p>
+                {(room.lastNightDeaths ?? []).map(id => (
+                  <p key={id}>
+                    {room.players.find(p => p.id === id)?.name} was killed last night!
+                    {room.revealedRoles?.[id] ? ` They were the ${getRole(room.revealedRoles[id]).name}.` : ''}
+                  </p>
+                ))}
               </div>
+            ) : (
+              room.round > 1 && <p>🌙 Nobody died last night.</p>
             )}
           </div>
         </div>
@@ -845,6 +828,27 @@ export default function GameRoom() {
     </>
   );
 
+  const winnerLabels = { villagers: 'the Villagers', werewolves: 'the Werewolves', lovers: 'the Lovers' } as const;
+  const renderEndGameControl = () => (
+    <div className="end-game-control">
+      <label>
+        Winner:{' '}
+        <select
+          value={endGameWinner}
+          onChange={event => setEndGameWinner(event.target.value as typeof endGameWinner)}
+          aria-label="Winning team"
+        >
+          <option value="villagers">Villagers</option>
+          <option value="werewolves">Werewolves</option>
+          {room.configuration.enabledRoles.includes('cupid') && <option value="lovers">Lovers</option>}
+        </select>
+      </label>
+      <button className="btn-end-game" onClick={() => setShowEndGameConfirm(true)}>
+        🏁 End Game
+      </button>
+    </div>
+  );
+
   const renderNoVoteAssistanceMode = () => (
     <>
       <div className="simple-mode">
@@ -862,24 +866,19 @@ export default function GameRoom() {
             >
               📋 View All Players & Roles
             </button>
-            <button
-              className="btn-end-game"
-              onClick={() => setShowEndGameConfirm(true)}
-            >
-              🏁 End Game
-            </button>
+            {renderEndGameControl()}
           </div>
         )}
 
         <ConfirmModal
           isOpen={showEndGameConfirm}
           title="End Game"
-          message="Are you sure you want to end the game and return to the waiting room?"
+          message={`End the game now and declare ${winnerLabels[endGameWinner]} the winners?`}
           confirmText="End Game"
           cancelText="Cancel"
           onConfirm={() => {
             setShowEndGameConfirm(false);
-            endGame('villagers');
+            endGame(endGameWinner);
           }}
           onCancel={() => setShowEndGameConfirm(false)}
         />
@@ -921,6 +920,17 @@ export default function GameRoom() {
           ) : null;
         })()}
 
+        {room.configuration.revealRoleOnDeath && room.players.some(p => !p.isAlive && room.revealedRoles?.[p.id]) && (
+          <div className="info-box fallen-list" role="status">
+            <strong>Fallen:</strong>{' '}
+            {room.players.filter(p => !p.isAlive && room.revealedRoles?.[p.id]).map(p => (
+              <span key={p.id} style={{ marginRight: '0.75rem' }}>
+                {getRole(room.revealedRoles![p.id]).emoji} {p.name} ({getRole(room.revealedRoles![p.id]).name})
+              </span>
+            ))}
+          </div>
+        )}
+
         {showRoleInfo && playerRole && (
           <div className="role-card">
             <div className="role-header">
@@ -939,6 +949,8 @@ export default function GameRoom() {
         {room.configuration.voteAssistance
           ? renderVoteAssistanceMode()
           : renderNoVoteAssistanceMode()}
+
+        {room.configuration.voteAssistance && isCreator && room.phase !== 'finished' && renderEndGameControl()}
 
         {showPlayerList && isCreator && (
           <div className="player-list-modal">
@@ -1040,7 +1052,8 @@ export default function GameRoom() {
   );
 
   function renderPlayerItem(player: Player) {
-    const role = player.role ? getRole(player.role) : null;
+    const visibleRole = player.role ?? room?.revealedRoles?.[player.id];
+    const role = visibleRole ? getRole(visibleRole) : null;
     // Check if this player is the moderator
     const isPlayerModerator = isModerator(player);
 
@@ -1055,7 +1068,7 @@ export default function GameRoom() {
 
     // Check if role should be revealed on death
     const revealOnDeath = room?.configuration.revealRoleOnDeath;
-    const isDeadAndRevealed = !player.isAlive && revealOnDeath;
+    const isDeadAndRevealed = !player.isAlive && Boolean(revealOnDeath) && Boolean(room?.revealedRoles?.[player.id]);
 
     // Only show role if canSeeOtherRoles (moderator mode) or if viewing own role or if known by Seer or if fellow werewolf
     const showRole = canSeeOtherRoles || player.id === currentPlayer?.id || isKnownBySeer || isFellowWerewolf || isDeadAndRevealed;
@@ -1071,17 +1084,6 @@ export default function GameRoom() {
         <span className="player-role">
           {isPlayerModerator ? 'Moderator' : showRole ? (role?.name ?? 'Unknown') : 'Hidden'}
         </span>
-        {!player.isAlive && !isPlayerModerator && (
-          <button
-            className="btn-revive"
-            onClick={() => {
-              // This would typically be handled differently
-              // For now, it's just a placeholder
-            }}
-          >
-            (Dead)
-          </button>
-        )}
       </div>
     );
   }

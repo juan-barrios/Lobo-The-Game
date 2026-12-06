@@ -15,7 +15,7 @@ export default function GameOver() {
   }, [room, navigate]);
 
   useEffect(() => {
-    if (room?.winners && room.configuration.narratorEnabled) {
+    if (room?.winners && room.configuration.narratorEnabled && currentPlayer?.isCreator) {
       switch (room.winners) {
         case 'werewolves':
           narrator.announce('werewolves_win');
@@ -28,7 +28,7 @@ export default function GameOver() {
           break;
       }
     }
-  }, [room?.winners, room?.configuration.narratorEnabled]);
+  }, [room?.winners, room?.configuration.narratorEnabled, currentPlayer?.isCreator]);
 
   if (!room || !currentPlayer) {
     return null;

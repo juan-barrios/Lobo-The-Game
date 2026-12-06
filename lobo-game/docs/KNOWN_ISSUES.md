@@ -411,14 +411,14 @@ These differ from `docs/LOBO_GAME_RULES.md` (the standard rules). Decide and doc
 - [x] P1-6 Removed players dealt roles / counted alive — `isActivePlayer` used in `startGame`, lobby counts and `evaluateVictory`.
 - [x] P1-7 Role drop + biased shuffle — Fisher–Yates, and `validateComposition` shared by lobby and `startGame` (applies from 4 playing players).
 - [x] P1-8 Lovers never informed — `GameRoom.tsx` shows a persistent ❤️ banner naming the partner (no team shown) to each lover, visible to non-creators. UI only; no automated or multi-device test.
-- [ ] P1-8b Reveal-on-death non-functional
-- [ ] P2-1 Stale / single death banner
-- [ ] P2-2 Exile animation never shows
-- [ ] P2-3 `phaseTransition` lock without lease
-- [ ] P2-4 Auto-victory leaves `lifecycleStatus` playing
-- [ ] P2-5 End-game controls wrong or missing
-- [ ] P2-6 Roles leaked via public room data
-- [ ] P2-7 Wolf votes immutable / tie = no kill (if not intended)
-- [ ] P3 Cleanup items
-- [ ] Test gaps 1–5
+- [x] P1-8b Reveal-on-death — host writes `rooms/{code}/revealedRoles/{id}` in `persistResolutionResult` when the option is on; everyone sees a 'Fallen' list and the death banner names the role. Rules-tested (no rules change needed).
+- [x] P2-1 Death banner — `lastNightDeaths` written on every night resolution (null when quiet), all deaths rendered, 'Nobody died' shown.
+- [x] P2-2 Exile animation — keyed off new `lastExile {playerId, round}` instead of the phase.
+- [x] P2-3 `phaseTransition` lease — `leaseExpiresAt` (15s); lapsed claims can be taken over.
+- [x] P2-4 Auto-victory now sets `lifecycleStatus: finished`, bumps `phaseVersion`, sets `finishedAt`.
+- [x] P2-5 End-game — winner picker + correct copy, available in both modes. Not done: what the no-vote-assistance mode should drive (narration/timers) is still a product decision.
+- [ ] P2-6 Roles leaked via public room data — NOT fixed: needs moving night votes, `nightKillTarget` and `pendingDecision.actorId` under `roomPrivate` plus rules and host-flow changes; too risky without multi-device testing.
+- [ ] P2-7 Wolf votes immutable / tie = no kill — NOT changed: waiting on your decision whether this is intended (see 'Confirm intended').
+- [~] P3 Cleanup — done: dead '(Dead)' button removed, shared `calculateVoteResult` used, win audio host-only, `Missing_audios.md` deleted, Witch UI state reset per night, dead sheriff branch removed. Not done: duplicate room mapping (`getRoom` vs listener), timers/narrator-off behavior, unused `*_sleeps`/`player_killed` clips.
+- [~] Test gaps 1–5 — partly: added Little Girl view tests and rules tests for the new write shapes. Still missing: multi-night, replay and host-side effect tests.
 - [ ] Rule divergences confirmed and documented

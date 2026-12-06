@@ -395,3 +395,18 @@ describe('Little Girl observation request/response (P1-1)', () => {
     await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/players/p-guest/littleGirlResult`)));
   });
 });
+
+describe('public death information (P1-8b, P2-1, P2-2)', () => {
+  it('lets only the host publish revealed roles, night deaths and the exile marker', async () => {
+    const hostDb = env.authenticatedContext(HOST_UID).database();
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const payload = {
+      [`rooms/${ROOM}/revealedRoles/p-guest`]: 'seer',
+      [`rooms/${ROOM}/lastNightDeaths`]: ['p-guest'],
+      [`rooms/${ROOM}/lastExile`]: { playerId: 'p-guest', round: 1 },
+    };
+    await assertFails(update(ref(guestDb), payload));
+    await assertSucceeds(update(ref(hostDb), payload));
+    await assertSucceeds(get(ref(guestDb, `rooms/${ROOM}/revealedRoles`)));
+  });
+});

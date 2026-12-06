@@ -310,6 +310,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           cupidLinkedPlayers: roomData.cupidLinkedPlayers ?? privateGame.cupidLinkedPlayers,
           nightKillTarget: roomData.nightKillTarget,
           lastKilledPlayer: roomData.lastKilledPlayer,
+          lastNightDeaths: roomData.lastNightDeaths ?? [],
+          lastExile: roomData.lastExile,
+          revealedRoles: roomData.revealedRoles ?? {},
           winners: roomData.winners,
           victoryType: roomData.victoryType,
           winnerPlayerIds: roomData.winnerPlayerIds,
@@ -603,6 +606,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         cupidLinkedPlayers: roomData.cupidLinkedPlayers,
         nightKillTarget: roomData.nightKillTarget,
         lastKilledPlayer: roomData.lastKilledPlayer,
+        lastNightDeaths: roomData.lastNightDeaths ?? [],
+        lastExile: roomData.lastExile,
+        revealedRoles: roomData.revealedRoles ?? {},
         winners: roomData.winners,
         victoryType: roomData.victoryType,
         winnerPlayerIds: roomData.winnerPlayerIds,
@@ -796,7 +802,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (!hasAuthority(actor, state.room)) throw new Error('Only the current host may advance the game.');
       transitionId = uuidv4();
       const claim = await runTransaction(ref(database, `rooms/${state.room.code}/phaseTransition`), current => {
-        if (current && current.status === 'claimed') return;
+        // A claim whose lease has lapsed (crashed tab) can be taken over.
+        const leaseEnd = current?.leaseExpiresAt ?? ((current?.claimedAt ?? 0) + RESOLUTION_LEASE_MS);
+        if (current && current.status === 'claimed' && Date.now() < leaseEnd) return;
         return {
           id: transitionId,
           status: 'claimed',
@@ -806,6 +814,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           expectedPhaseVersion: state.room?.phaseVersion ?? 0,
           targetPhase: phase,
           claimedAt: Date.now(),
+          leaseExpiresAt: Date.now() + RESOLUTION_LEASE_MS,
         };
       }, { applyLocally: false });
       if (!claim.committed) throw new Error('Another client is already advancing this phase.');
@@ -956,6 +965,22 @@ export function GameProvider({ children }: { children: ReactNode }) {
       .find(event => !result.players.find(player => player.id === event.playerId)?.isAlive);
     if (lastDeath) updates[`rooms/${roomCode}/lastKilledPlayer`] = lastDeath.playerId;
 
+    const deadIds = new Set(result.players.filter(player => !player.isAlive).map(player => player.id));
+    // P1-8b: publish roles of the dead when the room reveals roles on death.
+    if (state.room.configuration.revealRoleOnDeath) {
+      result.players.forEach(player => {
+        if (!player.isAlive && player.role) updates[`rooms/${roomCode}/revealedRoles/${player.id}`] = player.role;
+      });
+    }
+    // P2-1: every finished night resolution overwrites the list (null when nobody died).
+    if (result.resolution.status !== 'pending' && result.resolution.id.includes(':night:')) {
+      const nightDeaths = [...new Set(result.resolution.events.map(event => event.playerId))].filter(id => deadIds.has(id));
+      updates[`rooms/${roomCode}/lastNightDeaths`] = nightDeaths.length > 0 ? nightDeaths : null;
+    }
+    // P2-2: a dedicated exile marker so the animation does not depend on the phase.
+    const exileEvent = result.resolution.events.find(event => event.cause === 'exile' && deadIds.has(event.playerId));
+    if (exileEvent) updates[`rooms/${roomCode}/lastExile`] = { playerId: exileEvent.playerId, round: state.room.round };
+
     if (result.resolution.status === 'pending') {
       updates[`rooms/${roomCode}/activeResolution`] = {
         ...result.resolution,
@@ -973,6 +998,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${roomCode}/activeResolution`] = null;
       if (result.victory) {
         updates[`rooms/${roomCode}/phase`] = 'finished';
+        updates[`rooms/${roomCode}/lifecycleStatus`] = 'finished';
+        updates[`rooms/${roomCode}/finishedAt`] = Date.now();
+        updates[`rooms/${roomCode}/phaseVersion`] = (state.room.phaseVersion ?? 0) + 1;
         updates[`rooms/${roomCode}/winners`] = result.victory.type;
         updates[`rooms/${roomCode}/victoryType`] = result.victory.type;
         updates[`rooms/${roomCode}/winnerPlayerIds`] = result.victory.winnerPlayerIds;
@@ -1817,6 +1845,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`rooms/${state.room.code}/activeResolution`] = null;
       updates[`rooms/${state.room.code}/cupidLinkedPlayers`] = null;
       updates[`rooms/${state.room.code}/lastKilledPlayer`] = null;
+      updates[`rooms/${state.room.code}/lastNightDeaths`] = null;
+      updates[`rooms/${state.room.code}/lastExile`] = null;
+      updates[`rooms/${state.room.code}/revealedRoles`] = null;
       updates[`rooms/${state.room.code}/winners`] = null;
       updates[`rooms/${state.room.code}/victoryType`] = null;
       updates[`rooms/${state.room.code}/winnerPlayerIds`] = null;
