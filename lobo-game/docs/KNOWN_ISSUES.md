@@ -369,12 +369,24 @@ This may be intended (see "Confirm intended" below). If not, allow revoting unti
 
 ---
 
-## Confirm intended (rule divergences, not necessarily bugs)
+## Rule decisions (confirmed by the owner)
 
-These differ from `docs/LOBO_GAME_RULES.md` (the standard rules). Decide and document each.
+| Behavior | Decision |
+|---|---|
+| Werewolves cannot kill on night 1 | **Keep.** |
+| A lone werewolf skips the night-1 werewolf phase | **Keep.** |
+| Day 1 is only the Sheriff election, with no exile vote | **Keep.** |
+| Exile tie | One revote, then **one of the tied players is chosen at random** (changed). |
+| Sheriff election tie | Keep: two revotes, then random. |
+| Sheriff succession is a direct pick | Keep. |
+| Sheriff double vote | Keep: counts only in exile votes. |
+| Witch potions | **Only one potion per night** (changed); each still once per game. |
+| Little Girl | **May peek every night, with a 25% chance per peek of being caught and dying at dawn** (changed). |
+| Lovers win only as the last two players on opposing teams | Keep. |
+| Reveal role on death | Keep as an option, off by default. |
+| Witch is shown the victim (now private to her) | Correct as is. |
 
-| Behavior | Where | Standard rule |
-|---|---|---|
+---|---|---|
 | Werewolves cannot kill on night 1 ("You cannot kill anyone tonight") | `GameRoom.tsx:581-585` | Wolves kill every night, including night 1 |
 | A lone werewolf skips the night-1 werewolf phase entirely | `gameLogic.ts:20` | Same as above |
 | ~~Wolf vote tie means no kill~~ — resolved: wolves see each other's votes, may change them, and a tie is decided at random | `GameContext.tsx` | Wolves must agree on a victim |

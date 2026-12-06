@@ -331,7 +331,7 @@ export default function GameRoom() {
              // Proceed with winnerId as if elected
            }
         }
-        // Exile Tie Rules: Tie 1 -> Revote; Tie 2 -> No Exile
+        // Exile Tie Rules: Tie 1 -> Revote; Tie 2 -> random among the tied players
         else {
           if (attempt === 0) {
             alert('Tie in votes! Revoting...');
@@ -341,12 +341,9 @@ export default function GameRoom() {
             changePhase('voting');
             return;
           } else {
-            alert('Another tie! No one is exiled today.');
-            if (room.configuration.narratorEnabled && isCreator) {
-              narrator.announce('vote_tie_no_exile');
-            }
-            changePhase('night');
-            return;
+            // Second tie: the exiled player is chosen at random among the tied players.
+            candidates = [candidates[Math.floor(Math.random() * candidates.length)]];
+            alert('Another tie! One of the tied players is chosen at random.');
           }
         }
       }
@@ -599,26 +596,26 @@ export default function GameRoom() {
             </div>
           ) :
 
-          /* LITTLE GIRL VIEW - one private, brief observation per game */
+          /* LITTLE GIRL VIEW - one private, brief peek per night; the wolves may catch her */
           (currentPlayer.role === 'little_girl' && room.nightSubPhase === 'werewolves') ? (
             <div className="little-girl-action">
-              <h3>👧 Limited Observation</h3>
+              <h3>👧 Peek at the Werewolves</h3>
               {littleGirlObservation ? (
                 <div className="info-box"><strong>{littleGirlObservation}</strong> is an active Werewolf.</div>
               ) : (
                 <>
-                  <p>Briefly identify one randomly selected active Werewolf.</p>
+                  <p>Once per night you may briefly identify one random Werewolf. Be careful: the pack may catch you, and then you die at dawn.</p>
                   <button
                     className="btn-confirm-action"
-                    disabled={(room.roleUseState.littleGirlObservations[currentPlayer.id] ?? 0) >= 1}
+                    disabled={room.roleUseState.littleGirlObservations[currentPlayer.id] === room.round}
                     onClick={handleLittleGirlObservation}
                   >
-                    Observe once
+                    Peek tonight
                   </button>
                 </>
               )}
-              {(room.roleUseState.littleGirlObservations[currentPlayer.id] ?? 0) >= 1 && !littleGirlObservation && (
-                <p className="vote-submitted">✓ Observation used</p>
+              {room.roleUseState.littleGirlObservations[currentPlayer.id] === room.round && !littleGirlObservation && (
+                <p className="vote-submitted">✓ You already peeked tonight</p>
               )}
             </div>
           ) :
@@ -639,7 +636,10 @@ export default function GameRoom() {
                       type="checkbox"
                       checked={witchHeal}
                       disabled={room.roleUseState.witchHealUsed || !room.nightKillTarget}
-                      onChange={event => setWitchHeal(event.target.checked)}
+                      onChange={event => {
+                        setWitchHeal(event.target.checked);
+                        if (event.target.checked) setWitchPoisonTarget(undefined);
+                      }}
                     />
                     Use healing potion {room.roleUseState.witchHealUsed ? '(consumed)' : ''}
                   </label>
@@ -649,7 +649,7 @@ export default function GameRoom() {
                       <button
                         key={player.id}
                         className={`target-btn ${witchPoisonTarget === player.id ? 'selected' : ''}`}
-                        disabled={room.roleUseState.witchPoisonUsed}
+                        disabled={room.roleUseState.witchPoisonUsed || witchHeal}
                         onClick={() => setWitchPoisonTarget(
                           witchPoisonTarget === player.id ? undefined : player.id,
                         )}
@@ -661,7 +661,7 @@ export default function GameRoom() {
                   <button className="btn-confirm-action" onClick={handleWitchAction}>
                     Submit {witchHeal || witchPoisonTarget ? 'selected potion(s)' : 'no potion'}
                   </button>
-                  <p className="hint">Both potions may be used on the same night.</p>
+                  <p className="hint">You may use only one potion per night.</p>
                 </>
               )}
             </div>

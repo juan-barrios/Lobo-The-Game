@@ -19,9 +19,9 @@ Lobo is a real-time, browser-based social-deduction game for private groups. A h
 - **Cupid and Lovers:** Cupid links two players on the first night. Either lover's death immediately chains to the other. If the last two living players are cross-team lovers, they win together before normal team victory is evaluated.
 - **Witch:** has one healing potion and one poison potion for the entire game. Either, both, or neither may be used on a Witch turn; poison must target another living player.
 - **Hunter:** death pauses resolution for one shot at a living target. After 15 seconds, the host or moderator may skip; the shot is then consumed.
-- **Little Girl:** once per game during the Werewolf phase, sees one randomly selected living Werewolf for four seconds. The identity is memory-only and is not restored or replayed.
+- **Little Girl:** once per night during the Werewolf phase, sees one randomly selected living Werewolf for four seconds. Each peek has a 25% chance of her being caught, in which case she dies at dawn. The identity is memory-only and is not restored or replayed.
 - **Sheriff:** elected by vote and has a double-weight exile vote. Death pauses resolution for succession; after 15 seconds the host or moderator may skip, leaving no Sheriff.
-- **Voting ties:** the first exile tie causes one revote; a second consecutive tie exiles nobody and advances to night. Sheriff voting and normal exile voting are separate flows.
+- **Voting ties:** the first exile tie causes one revote; a second consecutive tie exiles one of the tied players chosen at random. Sheriff voting and normal exile voting are separate flows.
 - **Death reveal:** the configured `revealRoleOnDeath` option controls public reveal; private roles remain off schema-v2 public player records.
 
 See [docs/GAME_RULES.md](docs/GAME_RULES.md) for the exact flow and victory priority.

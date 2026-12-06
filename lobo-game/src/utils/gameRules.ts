@@ -10,7 +10,8 @@ import type {
   WitchAction,
 } from '../types/game';
 
-export const LITTLE_GIRL_USAGE_LIMIT = 1;
+/** Chance, per peek, that the werewolves catch the Little Girl (she dies at dawn). */
+export const LITTLE_GIRL_CAUGHT_CHANCE = 0.25;
 export const LITTLE_GIRL_OBSERVATION_DURATION_MS = 4_000;
 export const PENDING_ACTION_FALLBACK_MS = 15_000;
 export const RESOLUTION_LEASE_MS = 15_000;
@@ -185,6 +186,7 @@ export function validateWitchAction(
   const witch = players.find(player => player.id === input.actorId);
   if (!witch?.isAlive || witch.role !== 'witch') return { ok: false, error: 'Only the living Witch may act.' };
   if (input.round !== expectedRound) return { ok: false, error: 'This Witch action is for another night.' };
+  if (input.heal && input.poisonTargetId) return { ok: false, error: 'Only one potion may be used per night.' };
   if (input.heal && !nightKillTarget) return { ok: false, error: 'There is no victim to heal tonight.' };
   if (input.heal && roleUseState.witchHealUsed) return { ok: false, error: 'The healing potion has already been used.' };
   if (input.poisonTargetId && roleUseState.witchPoisonUsed) return { ok: false, error: 'The poison potion has already been used.' };
@@ -386,13 +388,15 @@ export function observeAsLittleGirl(
   phase: GamePhase,
   nightSubPhase: string | undefined,
   roleUseState: RoleUseState,
+  round: number,
   random: () => number = Math.random,
-): RuleResult<{ observedPlayerId: string; roleUseState: RoleUseState }> {
+  caughtRandom: () => number = Math.random,
+): RuleResult<{ observedPlayerId: string; caught: boolean; roleUseState: RoleUseState }> {
   const actor = players.find(player => player.id === actorId);
   if (!actor?.isAlive || actor.role !== 'little_girl') return { ok: false, error: 'Only the living Little Girl may observe.' };
   if (phase !== 'night' || nightSubPhase !== 'werewolves') return { ok: false, error: 'Observation is only available while Werewolves are awake.' };
-  const used = roleUseState.littleGirlObservations[actorId] ?? 0;
-  if (used >= LITTLE_GIRL_USAGE_LIMIT) return { ok: false, error: 'The observation has already been used.' };
+  // She may peek once every night; the value stored is the round of her last peek.
+  if (roleUseState.littleGirlObservations[actorId] === round) return { ok: false, error: 'You already peeked tonight.' };
   const wolves = players.filter(player => player.isAlive && player.role === 'werewolf').sort((a, b) => a.id.localeCompare(b.id));
   if (wolves.length === 0) return { ok: false, error: 'There is nothing to observe.' };
   const index = Math.min(wolves.length - 1, Math.floor(Math.max(0, random()) * wolves.length));
@@ -400,9 +404,10 @@ export function observeAsLittleGirl(
     ok: true,
     value: {
       observedPlayerId: wolves[index].id,
+      caught: caughtRandom() < LITTLE_GIRL_CAUGHT_CHANCE,
       roleUseState: {
         ...roleUseState,
-        littleGirlObservations: { ...roleUseState.littleGirlObservations, [actorId]: used + 1 },
+        littleGirlObservations: { ...roleUseState.littleGirlObservations, [actorId]: round },
       },
     },
   };

@@ -5,7 +5,7 @@
 - The Witch has one healing potion and one poison potion per game. She may use both during the same night, use either one, or skip. Poison cannot target the Witch or a dead player.
 - A dead Hunter pauses progression and has 15 seconds to choose a living target. After that, the room creator may continue with no shot.
 - A dead Sheriff directly chooses a living successor. This also pauses progression and has the same 15-second no-successor creator fallback. There is no replacement election.
-- A Little Girl may make one observation per game while the Werewolves are awake. One active Werewolf is selected from a stable ID-sorted list using randomness, displayed only in the requesting browser for four seconds, and never added to rendered hidden markup or persisted.
+- A Little Girl may make one observation per night while the Werewolves are awake; each peek carries a 25% chance of her being caught and dying at dawn. One active Werewolf is selected from a stable ID-sorted list using randomness, displayed only in the requesting browser for four seconds, and never added to rendered hidden markup or persisted.
 - Opposite-faction lovers form the independent Lovers team. They win only when both are alive and are the only survivors. Same-faction lovers keep their original faction victory.
 - Deaths are processed by one idempotent pipeline. Prevention, duplicate filtering, Hunter actions, lover chains, Sheriff succession, and victory are resolved in that order. Hunter actions take priority over succession when both are pending.
 

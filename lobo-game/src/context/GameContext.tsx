@@ -20,7 +20,6 @@ import {
   submitSheriffSuccession,
   tallyWerewolfVotes,
   validateWitchAction,
-  LITTLE_GIRL_USAGE_LIMIT,
   PENDING_ACTION_FALLBACK_MS,
   type ResolutionResult,
 } from '../utils/gameRules';
@@ -1184,6 +1183,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
           sourcePlayerId: nightWitchAction.actorId,
         });
       }
+      // A Little Girl caught peeking tonight dies with the other victims.
+      try {
+        const caught = (await get(ref(database, `roomPrivate/${state.room.code}/game/littleGirlCaught`))).val() as
+          { gameInstanceId?: string; round?: number; playerId?: string } | null;
+        if (caught?.playerId && caught.gameInstanceId === state.room.gameInstanceId && caught.round === state.room.round
+          && state.room.players.some(player => player.id === caught.playerId && player.isAlive)) {
+          events.push({
+            id: makeDeathEventId(resolutionId, 'werewolf_attack', caught.playerId),
+            playerId: caught.playerId,
+            cause: 'werewolf_attack',
+          });
+        }
+      } catch (error) {
+        console.error('Could not read the Little Girl catch record:', error);
+      }
       const resolution = createDeathResolution(resolutionId, events, 'day');
       resolution.gameInstanceId = state.room.gameInstanceId;
       resolution.ownerPlayerId = coordinator.playerId;
@@ -1667,9 +1681,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       return null;
     }
     // The client knows no other roles, so it only files a request. The host/moderator picks the wolf.
-    const used = state.room.roleUseState.littleGirlObservations[actor.playerId] ?? 0;
-    if (used >= LITTLE_GIRL_USAGE_LIMIT) {
-      dispatch({ type: 'SET_ERROR', payload: 'The observation has already been used.' });
+    if (state.room.roleUseState.littleGirlObservations[actor.playerId] === state.room.round) {
+      dispatch({ type: 'SET_ERROR', payload: 'You already peeked tonight.' });
       return null;
     }
     const gameId = state.room.gameInstanceId;
@@ -1739,7 +1752,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         handledObservationsRef.current.add(id);
         const owner = latest.players.find(player => player.id === request.actorPlayerId);
         const outcome = owner && owner.uid === request.actorUid && request.gameInstanceId === latest.gameInstanceId && request.round === latest.round
-          ? observeAsLittleGirl(latest.players, owner.id, latest.phase, latest.nightSubPhase, latest.roleUseState)
+          ? observeAsLittleGirl(latest.players, owner.id, latest.phase, latest.nightSubPhase, latest.roleUseState, latest.round)
           : { ok: false as const, error: 'Invalid observation request.', value: undefined };
         const base = `roomPrivate/${latest.code}/players/${request.actorPlayerId}`;
         const updates: Record<string, unknown> = { [`rooms/${latest.code}/updatedAt`]: serverTimestamp() };
@@ -1748,6 +1761,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
           updates[`${base}/roleUseState`] = outcome.value.roleUseState;
           updates[`${base}/littleGirlObservationUsed`] = true;
           updates[`roomPrivate/${latest.code}/game/roleUseState`] = outcome.value.roleUseState;
+          // The werewolves may catch her; she is not told, and dies when the night resolves.
+          if (outcome.value.caught) {
+            updates[`roomPrivate/${latest.code}/game/littleGirlCaught`] = { gameInstanceId: latest.gameInstanceId, round: latest.round, playerId: owner!.id };
+          }
         } else {
           updates[`${base}/littleGirlResult`] = { gameInstanceId: latest.gameInstanceId, round: latest.round, observedPlayerId: null, error: outcome.error ?? 'Observation unavailable' };
         }

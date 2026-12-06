@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeathCause, Player, RoleType } from '../../src/types/game';
 import {
+  LITTLE_GIRL_CAUGHT_CHANCE,
   tallyWerewolfVotes,
   applyWitchConsumption,
   createDeathResolution,
@@ -54,14 +55,19 @@ describe('Witch rules', () => {
     expect(result.players.filter(item => !item.isAlive).map(item => item.id).sort()).toEqual(['victim', 'wolf']);
   });
 
-  it('allows both potions in the same night and consumes each once', () => {
-    const checked = validateWitchAction({
+  it('allows only one potion per night, and each potion once per game', () => {
+    const both = validateWitchAction({
       id: 'witch-2', round: 2, actorId: 'witch', heal: true, poisonTargetId: 'wolf',
     }, players, createRoleUseState(), 2, 'victim');
-    expect(checked.ok).toBe(true);
-    const used = applyWitchConsumption(createRoleUseState(), checked.value!);
-    expect(used.witchHealUsed).toBe(true);
-    expect(used.witchPoisonUsed).toBe(true);
+    expect(both.ok).toBe(false);
+    const heal = validateWitchAction({ id: 'w3', round: 2, actorId: 'witch', heal: true }, players, createRoleUseState(), 2, 'victim');
+    expect(heal.ok).toBe(true);
+    const afterHeal = applyWitchConsumption(createRoleUseState(), heal.value!);
+    expect(afterHeal).toMatchObject({ witchHealUsed: true, witchPoisonUsed: false });
+    // The poison can still be used on a later night.
+    const poison = validateWitchAction({ id: 'w4', round: 3, actorId: 'witch', heal: false, poisonTargetId: 'wolf' }, players, afterHeal, 3, 'victim');
+    expect(poison.ok).toBe(true);
+    expect(applyWitchConsumption(afterHeal, poison.value!)).toMatchObject({ witchHealUsed: true, witchPoisonUsed: true });
   });
 
   it('rejects healing when nobody was attacked, without consuming the potion', () => {
@@ -218,17 +224,27 @@ describe('Little Girl observation', () => {
     player('v1', 'villager'),
   ];
 
-  it('returns one deterministic private observation and consumes the limit', () => {
-    const result = observeAsLittleGirl(players, 'girl', 'night', 'werewolves', createRoleUseState(), () => 0.99);
+  it('returns one deterministic private observation per night', () => {
+    const result = observeAsLittleGirl(players, 'girl', 'night', 'werewolves', createRoleUseState(), 2, () => 0.99, () => 0.99);
     expect(result.value?.observedPlayerId).toBe('wolf-b');
-    expect(result.value?.roleUseState.littleGirlObservations.girl).toBe(1);
-    expect(observeAsLittleGirl(players, 'girl', 'night', 'werewolves', result.value!.roleUseState).ok).toBe(false);
+    expect(result.value?.caught).toBe(false);
+    expect(result.value?.roleUseState.littleGirlObservations.girl).toBe(2);
+    // Same night: refused. Next night: allowed again.
+    expect(observeAsLittleGirl(players, 'girl', 'night', 'werewolves', result.value!.roleUseState, 2).ok).toBe(false);
+    expect(observeAsLittleGirl(players, 'girl', 'night', 'werewolves', result.value!.roleUseState, 3).ok).toBe(true);
+  });
+
+  it('can be caught by the werewolves with a fixed chance', () => {
+    const caught = observeAsLittleGirl(players, 'girl', 'night', 'werewolves', createRoleUseState(), 2, () => 0, () => LITTLE_GIRL_CAUGHT_CHANCE - 0.01);
+    expect(caught.value?.caught).toBe(true);
+    const safe = observeAsLittleGirl(players, 'girl', 'night', 'werewolves', createRoleUseState(), 2, () => 0, () => LITTLE_GIRL_CAUGHT_CHANCE);
+    expect(safe.value?.caught).toBe(false);
   });
 
   it('rejects observation outside the Werewolf phase or by a dead Little Girl', () => {
-    expect(observeAsLittleGirl(players, 'girl', 'day', undefined, createRoleUseState()).ok).toBe(false);
+    expect(observeAsLittleGirl(players, 'girl', 'day', undefined, createRoleUseState(), 2).ok).toBe(false);
     const dead = players.map(item => item.id === 'girl' ? { ...item, isAlive: false } : item);
-    expect(observeAsLittleGirl(dead, 'girl', 'night', 'werewolves', createRoleUseState()).ok).toBe(false);
+    expect(observeAsLittleGirl(dead, 'girl', 'night', 'werewolves', createRoleUseState(), 2).ok).toBe(false);
   });
 });
 

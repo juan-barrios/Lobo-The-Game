@@ -14,7 +14,7 @@ Night order is Cupid on round one when enabled, Seer, Werewolves, Witch, then da
 - Cupid: first-night selection links two distinct players. Lover death is an immediate idempotent chain event.
 - Witch: one heal and one poison per game. Heal cancels that night's Werewolf victim; poison targets another living player. Consumption is recorded even across reconnect/reset handling for that game instance.
 - Hunter: any death cause creates one pending shot if a living target exists. Hunter actions are resolved before stable victory.
-- Little Girl: one random living Werewolf is shown for four seconds, once per game. Only usage is stored; identity is memory-only.
+- Little Girl: once per night, during the Werewolf phase, one random living Werewolf is shown for four seconds. Each peek has a 25% chance (`LITTLE_GIRL_CAUGHT_CHANCE`) that the pack catches her; she is not told, and dies when the night resolves. The identity is memory-only.
 - Sheriff: election winner gets a double exile vote. A dead Sheriff selects a living successor; skipping after the fallback removes the office.
 
 ## Deaths and pending actions
@@ -23,7 +23,7 @@ All deaths enter a centralized resolution with stable event IDs. Healing, poison
 
 ## Voting
 
-Only living, active players may vote for living targets. Sheriff weight is two where enabled. A unique top result wins. The first normal exile tie starts one revote; a second consecutive tie produces no exile and starts night. Votes and attempts reset on phase changes and replay.
+Only living, active players may vote for living targets. Sheriff weight is two where enabled. A unique top result wins. The first normal exile tie starts one revote; a second consecutive tie exiles one of the tied players chosen at random. Votes and attempts reset on phase changes and replay.
 
 ## Victory priority
 
