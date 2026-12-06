@@ -117,6 +117,7 @@ export interface GameContextType extends GameState {
   submitSheriffSuccessor: (successorId: string) => Promise<boolean>;
 
   skipPendingAction: (actionId: string) => Promise<boolean>;
+  startRoleDecisionDeadline: (expectedType: 'cupid' | 'seer' | 'witch') => Promise<void>;
 
   requestLittleGirlObservation: () => Promise<string | null>;
 

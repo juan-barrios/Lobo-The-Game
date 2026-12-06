@@ -108,9 +108,14 @@ export function calculateVoteResult(
   return { winnerId: tiedIds.length === 1 ? tiedIds[0] : null, tiedIds, totals };
 }
 
+/** A player still taking part in the room (not kicked, left or abandoned). */
+export function isActivePlayer(player: Player): boolean {
+  return (player.removal?.status ?? 'active') === 'active';
+}
+
 export function evaluateVictory(players: Player[]): VictoryResult | null {
   const playingPlayers = players.filter(player => Boolean(player.role));
-  const living = playingPlayers.filter(player => player.isAlive);
+  const living = playingPlayers.filter(player => player.isAlive && isActivePlayer(player));
 
   if (living.length === 2) {
     const [first, second] = living;
@@ -149,10 +154,12 @@ export function validateWitchAction(
   players: Player[],
   roleUseState: RoleUseState,
   expectedRound: number,
+  nightKillTarget?: string | null,
 ): RuleResult<WitchAction> {
   const witch = players.find(player => player.id === input.actorId);
   if (!witch?.isAlive || witch.role !== 'witch') return { ok: false, error: 'Only the living Witch may act.' };
   if (input.round !== expectedRound) return { ok: false, error: 'This Witch action is for another night.' };
+  if (input.heal && !nightKillTarget) return { ok: false, error: 'There is no victim to heal tonight.' };
   if (input.heal && roleUseState.witchHealUsed) return { ok: false, error: 'The healing potion has already been used.' };
   if (input.poisonTargetId && roleUseState.witchPoisonUsed) return { ok: false, error: 'The poison potion has already been used.' };
   if (input.poisonTargetId) {

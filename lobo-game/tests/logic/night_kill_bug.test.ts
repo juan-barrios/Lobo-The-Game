@@ -21,10 +21,13 @@ describe('Night Kill Logic', () => {
         const p3 = await addPlayer('P3');
         const p4 = await addPlayer('P4');
         const p5 = await addPlayer('P5');
+        const p6 = await addPlayer('P6');
+        const p7 = await addPlayer('P7');
+        await act(async () => { await admin.current.updateConfiguration({ werewolfCount: 2 }); });
 
         // Admin starts Game
         // Default config: 5 players (Admin host + 4 players).
-        // 2 Werewolves, 1 Seer, 1 Villager.
+        // 2 Werewolves, 1 Seer, 3 Villagers (6 playing; admin moderates).
         await act(async () => { await admin.current.startGame(); });
 
         await waitFor(() => expect(admin.current.room?.phase).toBe('night'));
@@ -34,7 +37,7 @@ describe('Night Kill Logic', () => {
         const wolves = players.filter(p => p.role === 'werewolf');
         expect(wolves.length).toBeGreaterThan(0);
 
-        const hooks = [admin, p2, p3, p4, p5];
+        const hooks = [admin, p2, p3, p4, p5, p6, p7];
 
         // Find hooks for wolves
         const wolfHooks = wolves.map(w => hooks.find(h => h.current.currentPlayer?.id === w.id)!);
@@ -70,10 +73,9 @@ describe('Night Kill Logic', () => {
         await act(async () => { await admin.current.advanceNightStage(); });
 
         await waitFor(() => {
-             // Two wolves now outnumber the single surviving Village player,
-             // so centralized victory evaluation ends the game immediately.
-             expect(admin.current.room?.phase).toBe('finished');
-             expect(admin.current.room?.winners).toBe('werewolves');
+             // 2 wolves vs 3 remaining villagers: the game continues into the day.
+             expect(admin.current.room?.phase).toBe('day');
+             expect(admin.current.room?.winners).toBeUndefined();
         });
 
         // Verify victim is dead

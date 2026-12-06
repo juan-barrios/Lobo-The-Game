@@ -30,6 +30,7 @@ export default function GameRoom() {
     submitHunterShot,
     submitSheriffSuccessor,
     skipPendingAction,
+    startRoleDecisionDeadline,
     requestLittleGirlObservation,
     inspectAsSeer,
   } = useGame();
@@ -248,8 +249,9 @@ export default function GameRoom() {
        const isNewNightPhase = room.phase !== prevPhase.current;
        const delay = isNewNightPhase ? 8000 : 1000;
 
-       if (sub === 'cupid') playNarratorAudio('cupid_wakes', delay);
-       if (sub === 'seer') playNarratorAudio('seer_wakes', delay);
+       // The role's response timer starts only after its wake-up audio has finished.
+       if (sub === 'cupid') playNarratorAudio('cupid_wakes', delay).then(() => startRoleDecisionDeadline('cupid'));
+       if (sub === 'seer') playNarratorAudio('seer_wakes', delay).then(() => startRoleDecisionDeadline('seer'));
        if (sub === 'werewolves') {
          if (room.round === 1) {
            playNarratorAudio('werewolves_meet', delay); // Meet on first night
@@ -257,11 +259,11 @@ export default function GameRoom() {
            playNarratorAudio('werewolves_wake', delay);
          }
        }
-       if (sub === 'witch') playNarratorAudio('witch_wakes', delay);
+       if (sub === 'witch') playNarratorAudio('witch_wakes', delay).then(() => startRoleDecisionDeadline('witch'));
 
        prevSubPhase.current = sub || '';
     }
-  }, [room, isCreator, playNarratorAudio]);
+  }, [room, isCreator, playNarratorAudio, startRoleDecisionDeadline]);
 
   if (!room || !currentPlayer) {
     return null;
@@ -307,7 +309,7 @@ export default function GameRoom() {
       room.votes.forEach(vote => {
         let weight = 1;
         // Apply Sheriff x2 weight only during Exile votes
-        if (!isSheriffElection) {
+        if (!isSheriffElection && room.configuration.enabledRoles.includes('sheriff')) {
            const voter = room.players.find(p => p.id === vote.voterId);
            if (voter && voter.isSheriff) {
              weight = 2;
@@ -535,7 +537,7 @@ export default function GameRoom() {
               </p>
               <div className="target-list">
                 {alivePlayers
-                  .filter(player => Boolean(player.role) && player.id !== currentPlayer.id)
+                  .filter(player => player.id !== currentPlayer.id)
                   .map(player => (
                     <button key={player.id} className="target-btn" onClick={() => handlePendingTarget(player.id)}>
                       👤 {player.name}

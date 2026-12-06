@@ -226,11 +226,11 @@ describe('private role and action isolation', () => {
 
   it('permits one Seer request and only the selected role read', async () => {
     const guestDb = env.authenticatedContext(GUEST_UID).database();
-    await assertSucceeds(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/${GUEST_UID}`), {
-      id: 'seer-action', actorUid: GUEST_UID, actorPlayerId: 'p-guest', targetPlayerId: 'p-host', gameInstanceId: GAME, phaseVersion: 1,
+    await assertSucceeds(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/1/${GUEST_UID}`), {
+      id: 'seer-action', actorUid: GUEST_UID, actorPlayerId: 'p-guest', targetPlayerId: 'p-host', round: 1, gameInstanceId: GAME, phaseVersion: 1,
     }));
     await assertSucceeds(get(ref(guestDb, `roomPrivate/${ROOM}/players/p-host/role`)));
-    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/${GUEST_UID}/targetPlayerId`), 'p-guest'));
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/1/${GUEST_UID}/targetPlayerId`), 'p-guest'));
   });
 
   it('isolates Witch action payloads from other players', async () => {
@@ -250,5 +250,131 @@ describe('private role and action isolation', () => {
     await assertFails(set(ref(guestDb, `roomActions/${ROOM}/old-game/replayed`), {
       actorUid: GUEST_UID, actorPlayerId: 'p-guest', gameInstanceId: 'old-game', phaseVersion: 1,
     }));
+  });
+});
+
+describe('client multi-path write shapes (P0-1)', () => {
+  const stamp = () => Date.now();
+
+  it('lets an active player nudge updatedAt together with a vote', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(update(ref(guestDb), {
+      [`rooms/${ROOM}/players/p-guest/hasVoted`]: true,
+      [`rooms/${ROOM}/players/p-guest/votedFor`]: 'p-host',
+      [`rooms/${ROOM}/votes/v1`]: {
+        voterId: 'p-guest', targetId: 'p-host', phase: 'night', round: 1, actorUid: GUEST_UID,
+        gameInstanceId: GAME, phaseVersion: 1, actionId: 'a1',
+      },
+      [`rooms/${ROOM}/updatedAt`]: stamp(),
+    }));
+  });
+
+  it('rejects updatedAt from outsiders, removed players and non-numbers', async () => {
+    await assertFails(set(ref(env.authenticatedContext('other-uid').database(), `rooms/${ROOM}/updatedAt`), stamp()));
+    await assertFails(set(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/updatedAt`), 'now'));
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/players/p-guest/removal/status`), 'removed'));
+    await assertFails(set(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/updatedAt`), stamp()));
+  });
+
+  it('accepts the Seer save update', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(update(ref(guestDb), {
+      [`roomPrivate/${ROOM}/players/p-guest/seerDiscoveries/p-host`]: 'werewolf',
+      [`roomPrivate/${ROOM}/players/p-guest/knownRoles/p-host`]: 'werewolf',
+      [`rooms/${ROOM}/updatedAt`]: stamp(),
+    }));
+  });
+
+  it('accepts the Witch update', async () => {
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/players/p-guest/role`), 'witch'));
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const action = { id: 'w1', actorId: 'p-guest', actorUid: GUEST_UID, gameInstanceId: GAME, phaseVersion: 1, heal: true };
+    await assertSucceeds(update(ref(guestDb), {
+      [`roomPrivate/${ROOM}/game/witchAction`]: action,
+      [`roomPrivate/${ROOM}/game/roleUseState`]: { witchHealUsed: true },
+      [`roomPrivate/${ROOM}/players/p-guest/witchAction`]: action,
+      [`roomPrivate/${ROOM}/players/p-guest/roleUseState`]: { witchHealUsed: true },
+      [`rooms/${ROOM}/updatedAt`]: stamp(),
+    }));
+  });
+
+  it('accepts the Little Girl usage update', async () => {
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/players/p-guest/role`), 'little_girl'));
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(update(ref(guestDb), {
+      [`roomPrivate/${ROOM}/players/p-guest/roleUseState`]: { littleGirlUsed: true },
+      [`roomPrivate/${ROOM}/players/p-guest/littleGirlObservationUsed`]: true,
+      [`rooms/${ROOM}/updatedAt`]: stamp(),
+    }));
+  });
+
+  it('accepts the Cupid link only for the pair recorded in cupidRequests', async () => {
+    await env.withSecurityRulesDisabled(async context => {
+      await set(ref(context.database(), `roomPrivate/${ROOM}/players/p-guest/role`), 'cupid');
+      await set(ref(context.database(), `roomPrivate/${ROOM}/cupidRequests/${GAME}/${GUEST_UID}`), {
+        id: 'c1', actorPlayerId: 'p-guest', actorUid: GUEST_UID, player1Id: 'p-guest', player2Id: 'p-host', gameInstanceId: GAME, phaseVersion: 1,
+      });
+    });
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/game/cupidLinkedPlayers`), ['p-guest', 'p-other']));
+    await assertSucceeds(update(ref(guestDb), {
+      [`roomPrivate/${ROOM}/game/cupidLinkedPlayers`]: ['p-guest', 'p-host'],
+      [`roomPrivate/${ROOM}/players/p-guest/loverId`]: 'p-host',
+      [`roomPrivate/${ROOM}/players/p-host/loverId`]: 'p-guest',
+      [`rooms/${ROOM}/updatedAt`]: stamp(),
+    }));
+  });
+});
+
+describe('Seer rounds and pending-action intents (P0-2, P0-3)', () => {
+  const seerPayload = (round: number, target: string) => ({
+    id: `seer-${round}`, actorUid: GUEST_UID, actorPlayerId: 'p-guest', targetPlayerId: target, round, gameInstanceId: GAME, phaseVersion: 1,
+  });
+
+  it('allows one Seer inspection per round and scopes the role grant to the current round', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    await assertSucceeds(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/1/${GUEST_UID}`), seerPayload(1, 'p-host')));
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/1/${GUEST_UID}`), seerPayload(1, 'p-host')));
+    // Round 2: the old grant no longer applies and a new request is accepted.
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/round`), 2));
+    await assertFails(get(ref(guestDb, `roomPrivate/${ROOM}/players/p-host/role`)));
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/1/${GUEST_UID}x`), seerPayload(1, 'p-host')));
+    await assertSucceeds(set(ref(guestDb, `roomPrivate/${ROOM}/seerRequests/${GAME}/2/${GUEST_UID}`), seerPayload(2, 'p-host')));
+    await assertSucceeds(get(ref(guestDb, `roomPrivate/${ROOM}/players/p-host/role`)));
+  });
+
+  it('lets a non-host write a Hunter intent plus the updatedAt nudge', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const pendingId = `res:hunter_shot:p-guest`;
+    await assertSucceeds(update(ref(guestDb), {
+      [`roomPrivate/${ROOM}/actions/${GAME}/${pendingId}`]: {
+        id: pendingId, type: 'hunter_shot', actorPlayerId: 'p-guest', actorUid: GUEST_UID, targetId: 'p-host', gameInstanceId: GAME, phaseVersion: 1,
+      },
+      [`rooms/${ROOM}/updatedAt`]: Date.now(),
+    }));
+    await assertFails(set(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/actions/${GAME}/x`), {
+      actorPlayerId: 'p-guest', actorUid: 'other-uid', gameInstanceId: GAME, phaseVersion: 1,
+    }));
+  });
+});
+
+describe('role decision deadline (P1-2)', () => {
+  const seedDecision = async () => {
+    const now = Date.now();
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/pendingDecision`), {
+      id: 'decision-1', type: 'seer', actorId: 'p-guest', gameInstanceId: GAME, phaseVersion: 1,
+      createdAt: now, deadlineAt: now + 10_000, status: 'waiting', fallbackAuthority: 'host_or_moderator',
+    }));
+    return now;
+  };
+
+  it('lets the host restart the deadline after narration', async () => {
+    const now = await seedDecision();
+    await assertSucceeds(update(ref(env.authenticatedContext(HOST_UID).database(), `rooms/${ROOM}/pendingDecision`), { deadlineAt: now + 60_000 }));
+  });
+
+  it('does not let the acting player extend their own deadline', async () => {
+    const now = await seedDecision();
+    await assertFails(update(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/pendingDecision`), { deadlineAt: now + 600_000 }));
   });
 });

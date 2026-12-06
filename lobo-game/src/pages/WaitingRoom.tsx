@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { useGame } from '../hooks/useGame';
-import { getRole, getSpecialRoles } from '../utils/roles';
+import { getRole, getSpecialRoles, validateComposition } from '../utils/roles';
+import { isActivePlayer } from '../utils/gameRules';
 import type { RoleType, GameConfiguration } from '../types/game';
 import './WaitingRoom.css';
 
@@ -59,11 +60,13 @@ export default function WaitingRoom() {
   const currentConfig: GameConfiguration = configDraft ?? room.configuration;
   
   // When narrator is OFF, admin doesn't play, so count actual playing players
+  const activePlayerCount = room.players.filter(isActivePlayer).length;
   const playingPlayerCount = currentConfig.narratorEnabled 
-    ? room.players.length 
-    : room.players.length - 1;
+    ? activePlayerCount 
+    : activePlayerCount - 1;
   
-  const maxWerewolves = Math.max(1, Math.floor(playingPlayerCount / 2));
+  // Wolves must stay strictly fewer than the village, or they win at the first dawn.
+  const maxWerewolves = Math.max(1, Math.ceil(playingPlayerCount / 2) - 1);
 
   const handleCopyLink = async () => {
     try {
@@ -87,11 +90,16 @@ export default function WaitingRoom() {
     // When narrator is OFF, admin doesn't play, so we need one extra player
     const minPlayers = currentConfig.narratorEnabled ? 4 : 5;
     
-    if (room.players.length < minPlayers) {
+    if (activePlayerCount < minPlayers) {
       const message = currentConfig.narratorEnabled 
         ? 'You need at least 4 players to start the game'
         : 'You need at least 5 players (4 playing + 1 narrator/host) to start the game when narrator is OFF';
       alert(message);
+      return;
+    }
+    const compositionError = validateComposition(playingPlayerCount, currentConfig);
+    if (compositionError) {
+      alert(compositionError);
       return;
     }
     startGame();
@@ -425,9 +433,9 @@ export default function WaitingRoom() {
             <button
               className="btn-start"
               onClick={handleStartGame}
-              disabled={room.players.length < (currentConfig.narratorEnabled ? 4 : 5)}
+              disabled={activePlayerCount < (currentConfig.narratorEnabled ? 4 : 5)}
             >
-              🎮 Start Game ({room.players.length}/{currentConfig.narratorEnabled ? 4 : 5} minimum)
+              🎮 Start Game ({activePlayerCount}/{currentConfig.narratorEnabled ? 4 : 5} minimum)
             </button>
           </>
         ) : (

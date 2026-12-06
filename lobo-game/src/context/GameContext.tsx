@@ -2,13 +2,14 @@ import { useReducer, type ReactNode, useCallback, useEffect, useRef } from 'reac
 import { ref, set, get, onValue, push, update, runTransaction, serverTimestamp } from 'firebase/database';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, database } from '../firebase';
-import type { DeathCause, DeathEvent, GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType, PlayerPrivateState, RolePendingDecision } from '../types/game';
-import { generateRoomCode, assignRoles } from '../utils/roles';
+import type { DeathCause, DeathEvent, GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType, PlayerPrivateState, RolePendingDecision, PendingAction } from '../types/game';
+import { generateRoomCode, assignRoles, validateComposition } from '../utils/roles';
 import { getNextNightSubPhase } from '../utils/gameLogic';
 import {
   applyWitchConsumption,
   createDeathResolution,
   createRoleUseState,
+  isActivePlayer,
   makeDeathEventId,
   observeAsLittleGirl,
   processDeathResolution,
@@ -91,6 +92,9 @@ const initialState: GameState = {
   error: null,
 };
 
+/** Safety margin covering narrator audio before a role is woken; the host tightens it once the audio ends. */
+const ROLE_AUDIO_GRACE_MS = 30_000;
+
 function createRolePendingDecision(
   subPhase: NightSubPhase | null,
   players: Player[],
@@ -109,7 +113,7 @@ function createRolePendingDecision(
     gameInstanceId,
     phaseVersion,
     createdAt: now,
-    deadlineAt: now + configuration.timers[subPhase] * 1_000,
+    deadlineAt: now + configuration.timers[subPhase] * 1_000 + (configuration.narratorEnabled ? ROLE_AUDIO_GRACE_MS : 0),
     status: 'waiting',
     fallbackAuthority: 'host_or_moderator',
   };
@@ -253,7 +257,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           authority: roomData.authority,
           players: playersArray,
           configuration: roomData.settings || roomData.configuration || {
-            werewolfCount: 2,
+            werewolfCount: 1,
             enabledRoles: ['werewolf', 'villager', 'seer'],
             voteAssistance: true,
             narratorEnabled: false,
@@ -279,16 +283,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
           witchKillUsed: roomData.witchKillUsed || false,
            witchKillTarget: roomData.witchKillTarget,
           witchAction: roomData.witchAction ?? privateGame.witchAction ?? ownPrivate?.witchAction,
-          roleUseState: {
-            ...createRoleUseState(),
-            ...roomData.roleUseState,
-            ...(privateGame.roleUseState as object | undefined),
-            ...ownPrivate?.roleUseState,
-            witchHealUsed: ownPrivate?.roleUseState?.witchHealUsed ?? (privateGame.roleUseState as GameRoom['roleUseState'] | undefined)?.witchHealUsed ?? roomData.roleUseState?.witchHealUsed ?? roomData.witchHealUsed ?? false,
-            witchPoisonUsed: ownPrivate?.roleUseState?.witchPoisonUsed ?? (privateGame.roleUseState as GameRoom['roleUseState'] | undefined)?.witchPoisonUsed ?? roomData.roleUseState?.witchPoisonUsed ?? roomData.witchKillUsed ?? false,
-            hunterShots: ownPrivate?.roleUseState?.hunterShots ?? (privateGame.roleUseState as GameRoom['roleUseState'] | undefined)?.hunterShots ?? (roomData.roleUseState?.hunterShots || {}),
-            littleGirlObservations: ownPrivate?.roleUseState?.littleGirlObservations ?? (privateGame.roleUseState as GameRoom['roleUseState'] | undefined)?.littleGirlObservations ?? (roomData.roleUseState?.littleGirlObservations || {}),
-          },
+          // The authoritative game copy (readable only by the host) wins over the role holder's mirror.
+          roleUseState: ((): GameRoom['roleUseState'] => {
+            const gameCopy = privateGame.roleUseState as Partial<GameRoom['roleUseState']> | undefined;
+            const sources = [gameCopy, ownPrivate?.roleUseState, roomData.roleUseState];
+            const pick = <K extends keyof GameRoom['roleUseState']>(key: K): GameRoom['roleUseState'][K] | undefined =>
+              sources.map(source => source?.[key]).find(value => value !== undefined) as GameRoom['roleUseState'][K] | undefined;
+            const base = createRoleUseState();
+            return {
+              ...base,
+              witchHealUsed: pick('witchHealUsed') ?? roomData.witchHealUsed ?? false,
+              witchPoisonUsed: pick('witchPoisonUsed') ?? roomData.witchKillUsed ?? false,
+              hunterShots: pick('hunterShots') ?? {},
+              littleGirlObservations: pick('littleGirlObservations') ?? {},
+            };
+          })(),
           activeResolution: roomData.activeResolution ? {
             ...roomData.activeResolution,
             events: roomData.activeResolution.events || [],
@@ -433,7 +442,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         players: { [playerId]: player },
         settings: {
           language: 'en',
-          werewolfCount: 2,
+          werewolfCount: 1,
           enabledRoles: ['werewolf', 'villager', 'seer'],
           voteAssistance: true,
           narratorEnabled: false,
@@ -550,7 +559,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         authority: roomData.authority,
         players: playersArray,
         configuration: roomData.settings || {
-          werewolfCount: 2,
+          werewolfCount: 1,
           enabledRoles: ['werewolf', 'villager', 'seer'],
           voteAssistance: true,
           narratorEnabled: false,
@@ -672,10 +681,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const adminId = claimedRoom.adminId as string;
       
       // If narrator is OFF, the admin is a non-playing moderator.
+      const activePlayers = state.room.players.filter(isActivePlayer);
       const playerIds = narratorEnabled 
-        ? state.room.players.map(p => p.id)
-        : state.room.players.filter(p => p.id !== adminId).map(p => p.id);
+        ? activePlayers.map(p => p.id)
+        : activePlayers.filter(p => p.id !== adminId).map(p => p.id);
       
+      const compositionError = validateComposition(playerIds.length, startConfiguration);
+      if (compositionError) throw new Error(compositionError);
+
       const roleAssignments = assignRoles(playerIds, {
         werewolfCount: startConfiguration.werewolfCount,
         enabledRoles: startConfiguration.enabledRoles,
@@ -819,7 +832,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           updates[`rooms/${roomCode}/votingType`] = forceVotingType;
         } else {
           // The first Sheriff is elected once. Later deaths use direct succession.
-          if (state.room.round === 1) {
+          if (state.room.round === 1 && state.room.configuration.enabledRoles.includes('sheriff')) {
             updates[`rooms/${roomCode}/votingType`] = 'sheriff';
           } else {
             updates[`rooms/${roomCode}/votingType`] = 'exile';
@@ -911,7 +924,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const persistResolutionResult = useCallback(async (result: ResolutionResult) => {
     if (!state.room || !state.currentPlayer) return;
-    const actor = getActor();
+    getActor(); // throws unless authenticated
     const roomCode = state.room.code;
     const updates: Record<string, unknown> = {};
     result.players.forEach(player => {
@@ -920,7 +933,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     if ((state.room.schemaVersion ?? 1) >= ROOM_SCHEMA_VERSION) {
       updates[`roomPrivate/${roomCode}/game/roleUseState`] = result.roleUseState;
-      updates[`roomPrivate/${roomCode}/players/${actor.playerId}/roleUseState`] = result.roleUseState;
+      // `roomPrivate/game/roleUseState` is the single authoritative copy. Mirror it only into the
+      // private records of the role holders that read it, never into the acting host's own record.
+      result.players
+        .filter(player => player.role === 'witch' || player.role === 'hunter' || player.role === 'little_girl')
+        .forEach(player => {
+          updates[`roomPrivate/${roomCode}/players/${player.id}/roleUseState`] = result.roleUseState;
+        });
       updates[`rooms/${roomCode}/roleUseState`] = null;
       updates[`rooms/${roomCode}/witchHealUsed`] = null;
       updates[`rooms/${roomCode}/witchKillUsed`] = null;
@@ -959,9 +978,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       } else if (result.resolution.nextPhase !== state.room.phase) {
         updates[`rooms/${roomCode}/phase`] = result.resolution.nextPhase;
         if (result.resolution.nextPhase === 'day') {
-          updates[`rooms/${roomCode}/votingType`] = state.room.round === 1 ? 'sheriff' : 'exile';
+          updates[`rooms/${roomCode}/votingType`] = state.room.round === 1 && state.room.configuration.enabledRoles.includes('sheriff') ? 'sheriff' : 'exile';
           updates[`rooms/${roomCode}/nightKillTarget`] = null;
           updates[`rooms/${roomCode}/witchAction`] = null;
+          updates[`roomPrivate/${roomCode}/game/witchAction`] = null;
+          state.room.players.filter(player => player.role === 'witch').forEach(witch => {
+            updates[`roomPrivate/${roomCode}/players/${witch.id}/witchAction`] = null;
+          });
         } else if (result.resolution.nextPhase === 'night') {
           const nextRound = state.room.round + 1;
           const { nextSubPhase } = getNextNightSubPhase(
@@ -972,6 +995,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
           );
           updates[`rooms/${roomCode}/round`] = nextRound;
           updates[`rooms/${roomCode}/nightSubPhase`] = nextSubPhase;
+          const nextPhaseVersion = (state.room.phaseVersion ?? 0) + 1;
+          updates[`rooms/${roomCode}/phaseVersion`] = nextPhaseVersion;
+          updates[`rooms/${roomCode}/pendingDecision`] = createRolePendingDecision(
+            nextSubPhase,
+            result.players,
+            state.room.configuration,
+            state.room.gameInstanceId!,
+            nextPhaseVersion,
+          );
+          updates[`rooms/${roomCode}/nightKillTarget`] = null;
+          updates[`rooms/${roomCode}/witchAction`] = null;
+          updates[`roomPrivate/${roomCode}/game/witchAction`] = null;
           updates[`rooms/${roomCode}/votingType`] = null;
           updates[`rooms/${roomCode}/votes`] = [];
           updates[`rooms/${roomCode}/votingAttempt`] = 0;
@@ -995,7 +1030,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     try {
       const actor = getActor();
       if (!hasAuthority(actor, state.room)) throw new Error('Only the current host may resolve a death.');
-      const resolutionId = `${cause}:${state.room.round}:${playerId}`;
+      const resolutionId = `${state.room.gameInstanceId}:${cause}:${state.room.round}:${playerId}`;
       const resolutionNow = Date.now();
       await claimNewResolution(state.room.code, actor, resolutionId, resolutionNow);
       const event: DeathEvent = {
@@ -1108,9 +1143,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     if (isEnd) {
       await set(ref(database, `rooms/${state.room.code}/pendingDecision`), null);
-      const resolutionId = `night:${state.room.round}`;
+      const resolutionId = `${state.room.gameInstanceId}:night:${state.room.round}`;
       const resolutionNow = Date.now();
-      await claimNewResolution(state.room.code, coordinator, resolutionId, resolutionNow);
+      // Only a Witch action recorded for this exact night may affect its resolution.
+      const nightWitchAction = state.room.witchAction
+        && state.room.witchAction.round === state.room.round
+        && (!state.room.witchAction.gameInstanceId || state.room.witchAction.gameInstanceId === state.room.gameInstanceId)
+        ? state.room.witchAction
+        : undefined;
+      try {
+        await claimNewResolution(state.room.code, coordinator, resolutionId, resolutionNow);
+      } catch (error) {
+        dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Unable to resolve the night.' });
+        return;
+      }
       const events: DeathEvent[] = [];
       if (victimId) {
         events.push({
@@ -1119,17 +1165,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
           cause: 'werewolf_attack',
         });
       }
-      if (state.room.witchAction?.poisonTargetId) {
+      if (nightWitchAction?.poisonTargetId) {
         events.push({
           id: makeDeathEventId(
             resolutionId,
             'witch_poison',
-            state.room.witchAction.poisonTargetId,
-            state.room.witchAction.actorId,
+            nightWitchAction.poisonTargetId,
+            nightWitchAction.actorId,
           ),
-          playerId: state.room.witchAction.poisonTargetId,
+          playerId: nightWitchAction.poisonTargetId,
           cause: 'witch_poison',
-          sourcePlayerId: state.room.witchAction.actorId,
+          sourcePlayerId: nightWitchAction.actorId,
         });
       }
       const resolution = createDeathResolution(resolutionId, events, 'day');
@@ -1144,7 +1190,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         state.room.players,
         resolution,
         state.room.roleUseState,
-        state.room.witchAction?.heal ? victimId ?? undefined : undefined,
+        nightWitchAction?.heal ? victimId ?? undefined : undefined,
       );
       await persistResolutionResult(result);
       await completeResolutionClaim(state.room.code, coordinator, resolutionId, Date.now());
@@ -1290,12 +1336,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
       const actionId = `seer:${state.room.gameInstanceId}:${state.room.round}:${actor.playerId}`;
       await resolveRoleDecision(state.room.code, actor, 'seer', Date.now());
-      const actionRef = ref(database, `roomPrivate/${state.room.code}/seerRequests/${state.room.gameInstanceId}/${actor.uid}`);
+      const actionRef = ref(database, `roomPrivate/${state.room.code}/seerRequests/${state.room.gameInstanceId}/${state.room.round}/${actor.uid}`);
       const claim = await runTransaction(actionRef, current => current ? undefined : {
         id: actionId,
         actorPlayerId: actor.playerId,
         actorUid: actor.uid,
         targetPlayerId: targetId,
+        round: state.room!.round,
         gameInstanceId: actor.gameInstanceId,
         phaseVersion: actor.phaseVersion,
         submittedAt: Date.now(),
@@ -1337,7 +1384,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       actorId: state.currentPlayer.id,
       heal,
       poisonTargetId,
-    }, state.room.players, state.room.roleUseState, state.room.round);
+    }, state.room.players, state.room.roleUseState, state.room.round, state.room.nightKillTarget);
     if (!checked.ok || !checked.value) {
       dispatch({ type: 'SET_ERROR', payload: checked.error ?? 'Invalid Witch action' });
       return false;
@@ -1377,6 +1424,32 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return true;
   }, [getActor, state.room, state.currentPlayer]);
 
+  /** Non-host actor path: records a one-time intent that the host validates (it alone knows every role). */
+  const submitPendingActionIntent = useCallback(async (
+    room: GameRoom,
+    actor: ActorContext,
+    action: PendingAction,
+    targetId: string,
+  ) => {
+    if (action.deadlineAt <= Date.now()) throw new Error('This action is stale, expired, or already resolved.');
+    const target = room.players.find(player => player.id === targetId);
+    if (!target?.isAlive || target.id === actor.playerId) throw new Error('Choose a living target other than yourself.');
+    const intentRef = ref(database, `roomPrivate/${room.code}/actions/${room.gameInstanceId}/${action.id}`);
+    const claim = await runTransaction(intentRef, current => current ? undefined : {
+      id: action.id,
+      type: action.type,
+      actorPlayerId: actor.playerId,
+      actorUid: actor.uid,
+      targetId,
+      gameInstanceId: actor.gameInstanceId,
+      phaseVersion: actor.phaseVersion,
+      submittedAt: Date.now(),
+    }, { applyLocally: false });
+    if (!claim.committed) throw new Error('This action was already submitted.');
+    // Nudge the host's room listener so it re-reads the private intent.
+    await update(ref(database), { [`rooms/${room.code}/updatedAt`]: serverTimestamp() });
+  }, []);
+
   const submitHunterShot = useCallback(async (targetId: string): Promise<boolean> => {
     if (!state.room?.activeResolution || !state.currentPlayer) return false;
     try {
@@ -1384,6 +1457,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       validateRoleActor(actor, state.currentPlayer, state.room, 'hunter', { alive: false });
       const action = state.room.activeResolution.pendingActions.find(item => item.type === 'hunter_shot' && item.actorId === actor.playerId);
       if (!action) throw new Error('The Hunter action is no longer pending.');
+      if (!hasAuthority(actor, state.room)) {
+        // Non-host clients cannot see other roles or write game state: send an intent for the host to resolve.
+        await submitPendingActionIntent(state.room, actor, action, targetId);
+        return true;
+      }
       await claimPendingActionForActor(state.room.code, actor, action.id, Date.now());
     } catch (error) {
       dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Invalid Hunter shot' });
@@ -1402,7 +1480,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
     await persistResolutionResult(submitted.value);
     return true;
-  }, [getActor, state.room, state.currentPlayer, persistResolutionResult]);
+  }, [getActor, state.room, state.currentPlayer, persistResolutionResult, submitPendingActionIntent]);
 
   const submitSheriffSuccessor = useCallback(async (successorId: string): Promise<boolean> => {
     if (!state.room?.activeResolution || !state.currentPlayer) return false;
@@ -1413,6 +1491,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
       const action = state.room.activeResolution.pendingActions.find(item => item.type === 'sheriff_succession' && item.actorId === actor.playerId);
       if (!action) throw new Error('Sheriff succession is no longer pending.');
+      if (!hasAuthority(actor, state.room)) {
+        await submitPendingActionIntent(state.room, actor, action, successorId);
+        return true;
+      }
       await claimPendingActionForActor(state.room.code, actor, action.id, Date.now());
     } catch (error) {
       dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Invalid Sheriff successor' });
@@ -1431,7 +1513,24 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
     await persistResolutionResult(submitted.value);
     return true;
-  }, [getActor, state.room, state.currentPlayer, persistResolutionResult]);
+  }, [getActor, state.room, state.currentPlayer, persistResolutionResult, submitPendingActionIntent]);
+
+  /** Host-only: restarts the current role's timer once the narrator has finished waking that role. */
+  const startRoleDecisionDeadline = useCallback(async (expectedType: RolePendingDecision['type']): Promise<void> => {
+    if (!state.room) return;
+    try {
+      const actor = getActor();
+      if (!hasAuthority(actor, state.room)) return;
+      const timers = state.room.configuration.timers;
+      await runTransaction(ref(database, `rooms/${state.room.code}/pendingDecision`), (current: RolePendingDecision | null) => {
+        if (!current || current.type !== expectedType || current.status !== 'waiting') return;
+        if (current.gameInstanceId !== actor.gameInstanceId) return;
+        return { ...current, deadlineAt: Date.now() + timers[expectedType] * 1_000 };
+      }, { applyLocally: false });
+    } catch (error) {
+      console.error('Error starting role decision timer:', error);
+    }
+  }, [getActor, state.room]);
 
   const skipPendingAction = useCallback(async (actionId: string): Promise<boolean> => {
     if (!state.room?.activeResolution || !state.currentPlayer?.isCreator) return false;
@@ -1454,6 +1553,56 @@ export function GameProvider({ children }: { children: ReactNode }) {
     await persistResolutionResult(skipped.value);
     return true;
   }, [getActor, state.room, state.currentPlayer, persistResolutionResult]);
+
+  // Host side of the intent flow: resolve Hunter/Sheriff choices written by other players.
+  const roomRef = useRef(state.room);
+  useEffect(() => { roomRef.current = state.room; }, [state.room]);
+  const handledIntentsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const room = state.room;
+    if (!room?.activeResolution || room.activeResolution.status !== 'pending' || !user || !state.currentPlayer) return;
+    let actor: ActorContext;
+    try {
+      actor = getActor();
+    } catch {
+      return;
+    }
+    if (!hasAuthority(actor, room)) return;
+    for (const action of room.activeResolution.pendingActions) {
+      if (action.status !== 'waiting' || action.actorId === actor.playerId) continue;
+      const key = `${room.gameInstanceId}:${action.id}`;
+      if (handledIntentsRef.current.has(key)) continue;
+      const intentRef = ref(database, `roomPrivate/${room.code}/actions/${room.gameInstanceId}/${action.id}`);
+      void get(intentRef).then(async snapshot => {
+        const latest = roomRef.current;
+        if (!snapshot.exists() || !latest?.activeResolution || handledIntentsRef.current.has(key)) return;
+        handledIntentsRef.current.add(key);
+        const intent = snapshot.val() as { actorUid?: string; actorPlayerId?: string; targetId?: string; gameInstanceId?: string };
+        const pending = latest.activeResolution.pendingActions.find(item => item.id === action.id);
+        const owner = latest.players.find(player => player.id === action.actorId);
+        const current: ResolutionResult = {
+          players: latest.players,
+          resolution: latest.activeResolution,
+          roleUseState: latest.roleUseState,
+          victory: null,
+        };
+        const valid = pending && owner && intent.actorUid === owner.uid && intent.actorPlayerId === action.actorId
+          && intent.gameInstanceId === latest.gameInstanceId && typeof intent.targetId === 'string';
+        const outcome = valid
+          ? action.type === 'hunter_shot'
+            ? submitRuleHunterShot(current, action.actorId, intent.targetId!)
+            : submitSheriffSuccession(current, action.actorId, intent.targetId!)
+          : null;
+        if (outcome?.ok && outcome.value) {
+          await persistResolutionResult(outcome.value);
+        } else {
+          // Rejected intent: clear it so the player can choose again.
+          handledIntentsRef.current.delete(key);
+          await set(intentRef, null).catch(() => undefined);
+        }
+      }).catch(error => console.error('Error processing pending action intent:', error));
+    }
+  }, [state.room, state.currentPlayer, user, getActor, persistResolutionResult]);
 
   const requestLittleGirlObservation = useCallback(async (): Promise<string | null> => {
     if (!state.room || !state.currentPlayer) return null;
@@ -1623,6 +1772,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       updates[`roomPrivate/${state.room.code}/seerRequests`] = null;
       updates[`roomPrivate/${state.room.code}/cupidRequests`] = null;
       updates[`roomActions/${state.room.code}`] = null;
+      updates[`rooms/${state.room.code}/resolutionClaims`] = null;
       
       // Reset individual player states
       state.room.players.forEach(p => {
@@ -1762,6 +1912,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     submitHunterShot,
     submitSheriffSuccessor,
     skipPendingAction,
+    startRoleDecisionDeadline,
     requestLittleGirlObservation,
     inspectAsSeer,
     linkLovers,

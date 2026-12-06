@@ -56,11 +56,19 @@ describe('Witch rules', () => {
   it('allows both potions in the same night and consumes each once', () => {
     const checked = validateWitchAction({
       id: 'witch-2', round: 2, actorId: 'witch', heal: true, poisonTargetId: 'wolf',
-    }, players, createRoleUseState(), 2);
+    }, players, createRoleUseState(), 2, 'victim');
     expect(checked.ok).toBe(true);
     const used = applyWitchConsumption(createRoleUseState(), checked.value!);
     expect(used.witchHealUsed).toBe(true);
     expect(used.witchPoisonUsed).toBe(true);
+  });
+
+  it('rejects healing when nobody was attacked, without consuming the potion', () => {
+    const noVictim = validateWitchAction({ id: 'h', round: 2, actorId: 'witch', heal: true }, players, createRoleUseState(), 2, null);
+    expect(noVictim.ok).toBe(false);
+    expect(validateWitchAction({ id: 'h2', round: 2, actorId: 'witch', heal: true }, players, createRoleUseState(), 2).ok).toBe(false);
+    // Poison alone is still allowed on a quiet night.
+    expect(validateWitchAction({ id: 'p', round: 2, actorId: 'witch', heal: false, poisonTargetId: 'wolf' }, players, createRoleUseState(), 2, null).ok).toBe(true);
   });
 
   it('supports skipping without consuming a potion', () => {

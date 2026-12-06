@@ -11,7 +11,7 @@ describe('Role Assignment Logic', () => {
     let roomCode = '';
     await act(async () => { roomCode = (await result.current.createRoom('Admin'))!; });
 
-    // Update config: 5 players, 2 werewolves, 1 seer
+    // Update config: 6 players (5 playing), 2 werewolves, 1 seer
     await act(async () => {
         await result.current.updateConfiguration({
             werewolfCount: 2,
@@ -19,8 +19,8 @@ describe('Role Assignment Logic', () => {
         });
     });
 
-    // Add 4 more players (Total 5)
-    for (let i = 0; i < 4; i++) {
+    // Add 5 more players (Total 6)
+    for (let i = 0; i < 5; i++) {
         // actually our mock setup clears session per test.
         // We need to simulate distinct players.
 
@@ -37,7 +37,7 @@ describe('Role Assignment Logic', () => {
     // If we updated DB via other hooks, `result` (Admin) should update via `onValue`.
 
     await waitFor(() => {
-        expect(result.current.room?.players).toHaveLength(5);
+        expect(result.current.room?.players).toHaveLength(6);
     });
 
     // Start Game
@@ -59,8 +59,8 @@ describe('Role Assignment Logic', () => {
 
     expect(wolves).toBe(2);
     expect(seers).toBe(1);
-    // Total 5 players. 1 Admin (Moderator). 4 Playing.
-    // 4 Playing - 2 Wolves - 1 Seer = 1 Villager.
-    expect(villagers).toBe(1);
+    // Total 6 players. 1 Admin (Moderator). 5 Playing.
+    // 5 Playing - 2 Wolves - 1 Seer = 2 Villagers.
+    expect(villagers).toBe(2);
   });
 });

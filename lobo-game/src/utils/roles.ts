@@ -118,9 +118,32 @@ export function releaseRoomCode(code: string): void {
   usedRoomCodes.delete(code);
 }
 
+/** Returns a human-readable error if the setup cannot produce a valid game, otherwise null. */
+export function validateComposition(
+  playingCount: number,
+  config: { werewolfCount: number; enabledRoles: RoleType[] },
+): string | null {
+  const specials = config.enabledRoles.filter(r => r !== 'werewolf' && r !== 'villager' && r !== 'sheriff').length;
+  if (config.werewolfCount < 1) return 'At least one werewolf is required.';
+  // The lobby enforces a 4-player minimum; the checks below apply from that size up.
+  if (playingCount < 4) return null;
+  if (config.werewolfCount * 2 >= playingCount) {
+    return 'Werewolves must be fewer than the villagers. Lower the werewolf count.';
+  }
+  if (config.werewolfCount + specials > playingCount) {
+    return `Not enough players for ${config.werewolfCount} werewolves and ${specials} special roles (${playingCount} playing). Remove roles or add players.`;
+  }
+  return null;
+}
+
 export function assignRoles(players: string[], config: { werewolfCount: number; enabledRoles: RoleType[] }): Map<string, RoleType> {
   const assignments = new Map<string, RoleType>();
-  const shuffledPlayers = [...players].sort(() => Math.random() - 0.5);
+  // Fisher–Yates: an unbiased shuffle.
+  const shuffledPlayers = [...players];
+  for (let i = shuffledPlayers.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffledPlayers[i], shuffledPlayers[j]] = [shuffledPlayers[j], shuffledPlayers[i]];
+  }
   let playerIndex = 0;
 
   // Assign werewolves
