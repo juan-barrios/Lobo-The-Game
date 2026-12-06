@@ -17,6 +17,7 @@ import {
   submitHunterShot as submitRuleHunterShot,
   submitSheriffSuccession,
   validateWitchAction,
+  LITTLE_GIRL_USAGE_LIMIT,
   PENDING_ACTION_FALLBACK_MS,
   type ResolutionResult,
 } from '../utils/gameRules';
@@ -1614,42 +1615,99 @@ export function GameProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Observation unavailable' });
       return null;
     }
-    const observed = observeAsLittleGirl(
-      state.room.players,
-      state.currentPlayer.id,
-      state.room.phase,
-      state.room.nightSubPhase,
-      state.room.roleUseState,
-    );
-    if (!observed.ok || !observed.value) {
-      dispatch({ type: 'SET_ERROR', payload: observed.error ?? 'Observation unavailable' });
+    // The client knows no other roles, so it only files a request. The host/moderator picks the wolf.
+    const used = state.room.roleUseState.littleGirlObservations[actor.playerId] ?? 0;
+    if (used >= LITTLE_GIRL_USAGE_LIMIT) {
+      dispatch({ type: 'SET_ERROR', payload: 'The observation has already been used.' });
       return null;
     }
-    const actionId = `little-girl:${state.room.gameInstanceId}:${state.room.round}:${actor.playerId}`;
-    const claim = await runTransaction(ref(database, `roomPrivate/${state.room.code}/actions/${state.room.gameInstanceId}/${actionId}`), current => {
+    const gameId = state.room.gameInstanceId;
+    const round = state.room.round;
+    const actionId = `little-girl:${gameId}:${round}:${actor.playerId}`;
+    const claim = await runTransaction(ref(database, `roomPrivate/${state.room.code}/actions/${gameId}/${actionId}`), current => {
       if (current) return;
       return {
         id: actionId,
+        kind: 'little_girl_observation',
         actorPlayerId: actor.playerId,
         actorUid: actor.uid,
         gameInstanceId: actor.gameInstanceId,
         phaseVersion: actor.phaseVersion,
+        round,
         submittedAt: Date.now(),
-        observationUsed: true,
       };
     }, { applyLocally: false });
     if (!claim.committed) {
       dispatch({ type: 'SET_ERROR', payload: 'The Little Girl observation was already used.' });
       return null;
     }
-    // Only usage metadata is persisted. The observed identity remains in this caller's memory.
-    await update(ref(database), {
-      [`roomPrivate/${state.room.code}/players/${actor.playerId}/roleUseState`]: observed.value.roleUseState,
-      [`roomPrivate/${state.room.code}/players/${actor.playerId}/littleGirlObservationUsed`]: true,
-      [`rooms/${state.room.code}/updatedAt`]: serverTimestamp(),
+    await update(ref(database), { [`rooms/${state.room.code}/updatedAt`]: serverTimestamp() }).catch(() => undefined);
+    // Wait for the host's answer in this player's own private record.
+    const resultRef = ref(database, `roomPrivate/${state.room.code}/players/${actor.playerId}/littleGirlResult`);
+    return new Promise<string | null>(resolve => {
+      let done = false;
+      let unsubscribe: () => void = () => undefined;
+      const finish = (value: string | null, error?: string) => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        unsubscribe();
+        if (error) dispatch({ type: 'SET_ERROR', payload: error });
+        resolve(value);
+      };
+      const timer = window.setTimeout(() => finish(null, 'The host did not answer the observation in time.'), 15_000);
+      unsubscribe = onValue(resultRef, snapshot => {
+        const result = snapshot.val() as { gameInstanceId?: string; round?: number; observedPlayerId?: string | null; error?: string } | null;
+        if (!result || result.gameInstanceId !== gameId || result.round !== round) return;
+        if (result.observedPlayerId) finish(result.observedPlayerId);
+        else finish(null, result.error ?? 'Observation unavailable');
+      }, () => finish(null, 'Could not read the observation result.'));
     });
-    return observed.value.observedPlayerId;
   }, [getActor, state.room, state.currentPlayer]);
+
+  // Host side of the Little Girl flow: the host knows the roles, so it answers observation requests.
+  const handledObservationsRef = useRef<Set<string>>(new Set());
+  const observationRoom = state.room;
+  useEffect(() => {
+    const room = observationRoom;
+    if (!room || room.phase !== 'night' || room.nightSubPhase !== 'werewolves' || !user || !state.currentPlayer) return;
+    let actor: ActorContext;
+    try {
+      actor = getActor();
+    } catch {
+      return;
+    }
+    if (!hasAuthority(actor, room)) return;
+    const prefix = `little-girl:${room.gameInstanceId}:${room.round}:`;
+    const unsubscribe = onValue(ref(database, `roomPrivate/${room.code}/actions/${room.gameInstanceId}`), snapshot => {
+      const requests = (snapshot.val() ?? {}) as Record<string, { actorUid?: string; actorPlayerId?: string; gameInstanceId?: string; round?: number }>;
+      for (const [id, request] of Object.entries(requests)) {
+        if (!id.startsWith(prefix) || handledObservationsRef.current.has(id)) continue;
+        const latest = roomRef.current;
+        if (!latest || latest.phase !== 'night' || latest.nightSubPhase !== 'werewolves') continue;
+        handledObservationsRef.current.add(id);
+        const owner = latest.players.find(player => player.id === request.actorPlayerId);
+        const outcome = owner && owner.uid === request.actorUid && request.gameInstanceId === latest.gameInstanceId && request.round === latest.round
+          ? observeAsLittleGirl(latest.players, owner.id, latest.phase, latest.nightSubPhase, latest.roleUseState)
+          : { ok: false as const, error: 'Invalid observation request.', value: undefined };
+        const base = `roomPrivate/${latest.code}/players/${request.actorPlayerId}`;
+        const updates: Record<string, unknown> = { [`rooms/${latest.code}/updatedAt`]: serverTimestamp() };
+        if (outcome.ok && outcome.value) {
+          updates[`${base}/littleGirlResult`] = { gameInstanceId: latest.gameInstanceId, round: latest.round, observedPlayerId: outcome.value.observedPlayerId };
+          updates[`${base}/roleUseState`] = outcome.value.roleUseState;
+          updates[`${base}/littleGirlObservationUsed`] = true;
+          updates[`roomPrivate/${latest.code}/game/roleUseState`] = outcome.value.roleUseState;
+        } else {
+          updates[`${base}/littleGirlResult`] = { gameInstanceId: latest.gameInstanceId, round: latest.round, observedPlayerId: null, error: outcome.error ?? 'Observation unavailable' };
+        }
+        void update(ref(database), updates).catch(error => {
+          handledObservationsRef.current.delete(id);
+          console.error('Error answering Little Girl observation:', error);
+        });
+      }
+    });
+    return unsubscribe;
+  }, [observationRoom?.code, observationRoom?.gameInstanceId, observationRoom?.round, observationRoom?.phase, observationRoom?.nightSubPhase, observationRoom, user, state.currentPlayer, getActor]);
 
   /**
    * Links two players as lovers (Cupid's action).

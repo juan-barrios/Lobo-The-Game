@@ -403,7 +403,7 @@ These differ from `docs/LOBO_GAME_RULES.md` (the standard rules). Decide and doc
 - [x] P0-5 Replay hangs at first night end (`resolutionClaims`) — IDs prefixed with `gameInstanceId`, claims cleared in `resetGame`, claim error handled. No new test yet.
 - [x] P0-6 Instant werewolf win at minimum setup — default wolves 1, lobby cap `ceil(n/2)-1`, re-validated in `startGame` (from 4 playing players). Optional "skip victory check on zero deaths" not done.
 - [x] P0-7 No pending decision after exile→night — `persistResolutionResult` now bumps `phaseVersion` and creates `pendingDecision` (inline, not yet the shared `buildNightStartUpdates` helper). No new test yet.
-- [ ] P1-1 Little Girl sees nothing (non-host)
+- [x] P1-1 Little Girl sees nothing (non-host) — she files a request under `roomPrivate/.../actions/{gameId}/little-girl:...`; the host/moderator picks the wolf with `observeAsLittleGirl` and writes `littleGirlResult` into her private record, which she reads. Rules-tested; the host-side effect has no automated test and no multi-device run.
 - [x] P1-2 Role deadlines expire during narration — with narration on, the deadline starts with a 30s grace; the host restarts it (`startRoleDecisionDeadline`) once the wake-up audio ends. Rules let only host/moderator change `deadlineAt`. Rules-tested; the narrator-audio hookup is not.
 - [x] P1-3 Stale `roleUseState` overwrite — `persistResolutionResult` mirrors only into role holders' records (not the acting host's); the listener prefers the game copy. No test yet.
 - [x] P1-4 Witch heal without victim — `validateWitchAction` takes `nightKillTarget`; unit-tested.

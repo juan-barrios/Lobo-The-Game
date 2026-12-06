@@ -378,3 +378,20 @@ describe('role decision deadline (P1-2)', () => {
     await assertFails(update(ref(env.authenticatedContext(GUEST_UID).database(), `rooms/${ROOM}/pendingDecision`), { deadlineAt: now + 600_000 }));
   });
 });
+
+describe('Little Girl observation request/response (P1-1)', () => {
+  it('lets the Little Girl file a request and read only her own host-written result', async () => {
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `roomPrivate/${ROOM}/players/p-guest/role`), 'little_girl'));
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const id = `little-girl:${GAME}:1:p-guest`;
+    await assertSucceeds(set(ref(guestDb, `roomPrivate/${ROOM}/actions/${GAME}/${id}`), {
+      id, kind: 'little_girl_observation', actorPlayerId: 'p-guest', actorUid: GUEST_UID, gameInstanceId: GAME, phaseVersion: 1, round: 1,
+    }));
+    // The player cannot forge the answer herself.
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/players/p-guest/littleGirlResult`), { gameInstanceId: GAME, round: 1, observedPlayerId: 'p-host' }));
+    const hostDb = env.authenticatedContext(HOST_UID).database();
+    await assertSucceeds(set(ref(hostDb, `roomPrivate/${ROOM}/players/p-guest/littleGirlResult`), { gameInstanceId: GAME, round: 1, observedPlayerId: 'p-host' }));
+    await assertSucceeds(get(ref(guestDb, `roomPrivate/${ROOM}/players/p-guest/littleGirlResult`)));
+    await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomPrivate/${ROOM}/players/p-guest/littleGirlResult`)));
+  });
+});
