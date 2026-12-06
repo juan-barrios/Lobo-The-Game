@@ -256,17 +256,48 @@ describe('private role and action isolation', () => {
 describe('client multi-path write shapes (P0-1)', () => {
   const stamp = () => Date.now();
 
-  it('lets an active player nudge updatedAt together with a vote', async () => {
+  it('lets an active player nudge updatedAt together with a day vote', async () => {
+    await env.withSecurityRulesDisabled(async context => set(ref(context.database(), `rooms/${ROOM}/phase`), 'voting'));
     const guestDb = env.authenticatedContext(GUEST_UID).database();
     await assertSucceeds(update(ref(guestDb), {
       [`rooms/${ROOM}/players/p-guest/hasVoted`]: true,
       [`rooms/${ROOM}/players/p-guest/votedFor`]: 'p-host',
       [`rooms/${ROOM}/votes/v1`]: {
-        voterId: 'p-guest', targetId: 'p-host', phase: 'night', round: 1, actorUid: GUEST_UID,
+        voterId: 'p-guest', targetId: 'p-host', phase: 'day', round: 1, actorUid: GUEST_UID,
         gameInstanceId: GAME, phaseVersion: 1, actionId: 'a1',
       },
       [`rooms/${ROOM}/updatedAt`]: stamp(),
     }));
+  });
+
+  it('keeps night actions out of public room data (P2-6)', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    // The private marker plus the updatedAt nudge is the whole night write.
+    await assertSucceeds(update(ref(guestDb), {
+      [`roomPrivate/${ROOM}/players/p-guest/nightActed`]: { gameInstanceId: GAME, phaseVersion: 1 },
+      [`rooms/${ROOM}/updatedAt`]: stamp(),
+    }));
+    // Stale marker for a different phase version is rejected.
+    await assertFails(set(ref(guestDb, `roomPrivate/${ROOM}/players/p-guest/nightActed`), { gameInstanceId: GAME, phaseVersion: 0 }));
+    // Public night vote traces are rejected.
+    await assertFails(set(ref(guestDb, `rooms/${ROOM}/players/p-guest/hasVoted`), true));
+    await assertFails(set(ref(guestDb, `rooms/${ROOM}/players/p-guest/votedFor`), 'p-host'));
+    await assertFails(set(ref(guestDb, `rooms/${ROOM}/votes/v2`), {
+      voterId: 'p-guest', targetId: 'p-host', phase: 'night', round: 1, actorUid: GUEST_UID,
+      gameInstanceId: GAME, phaseVersion: 1, actionId: 'a2',
+    }));
+  });
+
+  it('lets only the host read the night action receipts', async () => {
+    const guestDb = env.authenticatedContext(GUEST_UID).database();
+    const hostDb = env.authenticatedContext(HOST_UID).database();
+    await assertSucceeds(set(ref(guestDb, `roomActions/${ROOM}/${GAME}/${GAME}:1:werewolves:p-guest`), {
+      voterId: 'p-guest', targetId: 'p-host', phase: 'night', round: 1, id: 'x',
+      actorPlayerId: 'p-guest', actorUid: GUEST_UID, gameInstanceId: GAME, phaseVersion: 1,
+    }));
+    await assertSucceeds(get(ref(hostDb, `roomActions/${ROOM}/${GAME}`)));
+    await assertFails(get(ref(guestDb, `roomActions/${ROOM}/${GAME}`)));
+    await assertFails(get(ref(env.authenticatedContext('other-uid').database(), `roomActions/${ROOM}/${GAME}`)));
   });
 
   it('rejects updatedAt from outsiders, removed players and non-numbers', async () => {

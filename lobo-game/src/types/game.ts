@@ -253,6 +253,8 @@ export interface PlayerPrivateState {
   witchAction?: WitchAction;
   roleUseState?: RoleUseState;
   littleGirlObservationUsed?: boolean;
+  /** Written by the player after a night action so their own UI knows they already acted. */
+  nightActed?: { gameInstanceId?: string; phaseVersion?: number };
   /** Written by the host for the Witch only: tonight's werewolf victim. */
   nightVictim?: { gameInstanceId?: string; round: number; victimId: string };
 }

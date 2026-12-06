@@ -5,6 +5,7 @@ import { auth, database } from '../firebase';
 import type { DeathCause, DeathEvent, GameRoom, Player, GameConfiguration, GamePhase, Vote, NightSubPhase, RoleType, PlayerPrivateState, RolePendingDecision, PendingAction } from '../types/game';
 import { generateRoomCode, assignRoles, validateComposition } from '../utils/roles';
 import { getNextNightSubPhase } from '../utils/gameLogic';
+import { buildVoteUpdates } from '../utils/voteUpdates';
 import {
   applyWitchConsumption,
   createDeathResolution,
@@ -239,7 +240,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
               isCreator: data.isAdmin || false,
               isAlive: data.isAlive !== undefined ? data.isAlive : true,
               role: data.role ?? privatePlayers[id]?.role ?? ownKnownRoles[id],
-              hasVoted: data.hasVoted || false,
+              hasVoted: data.hasVoted || (id === playerId
+                && ownPrivate?.nightActed?.gameInstanceId === roomData.gameInstanceId
+                && ownPrivate?.nightActed?.phaseVersion === roomData.phaseVersion) || false,
               votedFor: data.votedFor,
               loverId: data.loverId ?? privatePlayers[id]?.loverId,
               isSheriff: data.isSheriff || false,
@@ -1135,8 +1138,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let calculatedKillTarget: string | null = null;
 
     if (state.room.nightSubPhase === 'werewolves') {
-      const votes = state.room.votes || [];
       const currentRound = state.room.round;
+      // Night votes are private: read the host-readable action receipts, not public room data.
+      let votes: Vote[] = [];
+      try {
+        const receiptSnapshot = await get(ref(database, `roomActions/${state.room.code}/${state.room.gameInstanceId}`));
+        votes = (Object.values(receiptSnapshot.val() ?? {}) as Array<Vote & { gameInstanceId?: string }>)
+          .filter(receipt => receipt.gameInstanceId === state.room!.gameInstanceId);
+      } catch (error) {
+        dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'Unable to read the werewolf votes.' });
+        return;
+      }
 
       // Filter votes: Night phase, current round, from Werewolves
       const werewolfVotes = votes.filter(v =>
@@ -1348,23 +1360,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }, { applyLocally: false });
       if (!actionResult.committed) throw new Error('This action was already submitted.');
       
-      const updates: Record<string, unknown> = {};
-      // Mark player as having voted
-      updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/hasVoted`] = true;
-      updates[`rooms/${state.room.code}/players/${state.currentPlayer.id}/votedFor`] = targetId;
-      
-      // Add vote to the votes collection using push() for a unique ID
-      const votesRef = ref(database, `rooms/${state.room.code}/votes`);
-      const newVoteRef = push(votesRef);
-      updates[`rooms/${state.room.code}/votes/${newVoteRef.key}`] = {
-        ...vote,
+      const updates = buildVoteUpdates({
+        code: state.room.code,
+        playerId: state.currentPlayer.id,
         actorUid: actor.uid,
         gameInstanceId: actor.gameInstanceId,
         phaseVersion: actor.phaseVersion,
+        targetId,
+        vote,
         actionId,
-      };
-      updates[`rooms/${state.room.code}/updatedAt`] = serverTimestamp();
-      
+        voteKey: push(ref(database, `rooms/${state.room.code}/votes`)).key!,
+      }, serverTimestamp());
+
       await update(ref(database), updates);
     } catch (error) {
       console.error('Error submitting vote:', error);
@@ -1896,6 +1903,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/witchAction`] = null;
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/roleUseState`] = null;
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/nightVictim`] = null;
+        updates[`roomPrivate/${state.room!.code}/players/${p.id}/nightActed`] = null;
         updates[`roomPrivate/${state.room!.code}/players/${p.id}/littleGirlResult`] = null;
       });
       

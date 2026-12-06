@@ -60,12 +60,8 @@ describe('Night Kill Logic', () => {
             await act(async () => { await hook.current.submitVote(victim.id); });
         }
 
-        // Check votes are recorded
-        await waitFor(() => {
-             // Filter for current round/phase votes
-             const votes = admin.current.room?.votes.filter(v => v.phase === 'night' && v.round === admin.current.room?.round) || [];
-             expect(votes.length).toBeGreaterThanOrEqual(wolfHooks.length);
-        });
+        // Night votes are private (P2-6): none may appear in public room data, yet the tally below still works.
+        expect(admin.current.room?.votes.filter(v => v.phase === 'night')).toHaveLength(0);
 
         // Admin advances from Werewolves
         // Since Witch is NOT enabled by default in createRoom (only ['werewolf', 'villager', 'seer']),
