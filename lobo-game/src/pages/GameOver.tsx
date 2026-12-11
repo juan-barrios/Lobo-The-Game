@@ -68,7 +68,9 @@ export default function GameOver() {
   };
 
   const winnerDisplay = getWinnerDisplay();
-  const playerRole = currentPlayer.role;
+  // Other players' roles are private during the game; the host publishes them all when it ends.
+  const roleOf = (p: typeof room.players[0]) => p.role ?? room.revealedRoles?.[p.id];
+  const playerRole = roleOf(currentPlayer);
   const didWin = room.winnerPlayerIds
     ? room.winnerPlayerIds.includes(currentPlayer.id)
     : (room.winners === 'werewolves' && playerRole === 'werewolf') ||
@@ -76,8 +78,9 @@ export default function GameOver() {
       (room.winners === 'lovers' && Boolean(currentPlayer.loverId));
 
   // Helper to check if a player is the moderator (admin acting as narrator when narrator is OFF)
-  const isModerator = (p: typeof room.players[0]) => 
-    p.isCreator && !p.isAlive && !p.role && !room.configuration.narratorEnabled;
+  const isModerator = (p: typeof room.players[0]) =>
+    p.isCreator && !p.isAlive && !roleOf(p) && !room.configuration.narratorEnabled;
+  const currentIsModerator = isModerator(currentPlayer);
 
   const handlePlayAgain = async () => {
     await resetGame();
@@ -98,12 +101,19 @@ export default function GameOver() {
           <p className="winner-message">{winnerDisplay.message}</p>
         </div>
 
-        <div className={`player-result ${didWin ? 'won' : 'lost'}`}>
-          <span className="result-icon">{didWin ? '🎉' : '😢'}</span>
-          <span className="result-text">
-            {didWin ? 'You Won!' : 'You Lost!'}
-          </span>
-        </div>
+        {currentIsModerator ? (
+          <div className="player-result moderator">
+            <span className="result-icon">👁️</span>
+            <span className="result-text">You moderated this game</span>
+          </div>
+        ) : (
+          <div className={`player-result ${didWin ? 'won' : 'lost'}`}>
+            <span className="result-icon">{didWin ? '🎉' : '😢'}</span>
+            <span className="result-text">
+              {didWin ? 'You Won!' : 'You Lost!'}
+            </span>
+          </div>
+        )}
 
         <div className="players-summary">
           <h3>Final Standings</h3>
@@ -121,7 +131,7 @@ export default function GameOver() {
             <h4>🐺 Werewolves</h4>
             <div className="team-players">
               {room.players
-                .filter(p => p.role === 'werewolf' && !isModerator(p))
+                .filter(p => roleOf(p) === 'werewolf' && !isModerator(p))
                 .map(p => (
                   <div key={p.id} className={`player-chip ${p.isAlive ? 'alive' : 'dead'}`}>
                     {p.name}
@@ -134,7 +144,7 @@ export default function GameOver() {
             <h4>👱 Villagers</h4>
             <div className="team-players">
               {room.players
-                .filter(p => p.role !== 'werewolf' && !isModerator(p))
+                .filter(p => roleOf(p) !== 'werewolf' && !isModerator(p))
                 .map(p => (
                   <div key={p.id} className={`player-chip ${p.isAlive ? 'alive' : 'dead'}`}>
                     {p.name}

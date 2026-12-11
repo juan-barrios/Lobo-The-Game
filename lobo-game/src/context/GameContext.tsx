@@ -989,6 +989,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
         updates[`rooms/${roomCode}/winners`] = result.victory.type;
         updates[`rooms/${roomCode}/victoryType`] = result.victory.type;
         updates[`rooms/${roomCode}/winnerPlayerIds`] = result.victory.winnerPlayerIds;
+        // Reveal every role once the game is over so all players see the real final standings.
+        result.players.forEach(player => {
+          if (player.role) updates[`rooms/${roomCode}/revealedRoles/${player.id}`] = player.role;
+        });
       } else if (result.resolution.nextPhase !== state.room.phase) {
         updates[`rooms/${roomCode}/phase`] = result.resolution.nextPhase;
         if (result.resolution.nextPhase === 'day') {
@@ -1455,7 +1459,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_ERROR', payload: checked.error ?? 'Invalid Witch action' });
       return false;
     }
-    // This ruleset intentionally permits using both one-use potions on the same night.
+    // validateWitchAction allows at most one potion per night.
     const roleUseState = applyWitchConsumption(state.room.roleUseState, checked.value);
     try {
       await resolveRoleDecision(state.room.code, actor, 'witch', Date.now());
@@ -1463,8 +1467,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'SET_ERROR', payload: error instanceof Error ? error.message : 'The Witch decision expired.' });
       return false;
     }
+    // Realtime Database rejects undefined values, so drop the poison target when the Witch skips it.
+    const { poisonTargetId: checkedPoisonTarget, ...witchDecision } = checked.value;
     const privateAction = {
-      ...checked.value,
+      ...witchDecision,
+      ...(checkedPoisonTarget ? { poisonTargetId: checkedPoisonTarget } : {}),
       actorUid: actor.uid,
       gameInstanceId: actor.gameInstanceId,
       phaseVersion: actor.phaseVersion,
@@ -1828,6 +1835,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
             ? player.role === 'werewolf'
             : Boolean(player.role && player.role !== 'werewolf'))
         .map(player => player.id);
+      const finalRoles = Object.fromEntries(
+        state.room.players.filter(player => player.role).map(player => [player.id, player.role as RoleType]),
+      );
       const result = await runTransaction(ref(database, `rooms/${state.room.code}`), current => {
         if (!current || current.authority?.hostUid !== actor.uid || current.authority?.hostPlayerId !== actor.playerId) return;
         if (current.phase === 'finished') return current.winners === winner ? current : undefined;
@@ -1840,6 +1850,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           winners: winner,
           victoryType: 'manual',
           winnerPlayerIds,
+          revealedRoles: { ...(current.revealedRoles ?? {}), ...finalRoles },
           finishedAt: Date.now(),
           updatedAt: Date.now(),
         };
