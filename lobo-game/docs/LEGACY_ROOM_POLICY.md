@@ -15,7 +15,7 @@ Classification uses `updatedAt` when present, otherwise `createdAt`, measured at
 - Clearly stale: over 30 days.
 - Indeterminate: no usable activity timestamp.
 
-Status strings such as `lobby` and `playing` do not count as activity. All 34 retained rooms lack `updatedAt`, lack schema-v2 UID binding, and are 154–205 days old by creation time, so all are clearly stale. See [LEGACY_ROOM_INVENTORY_2026-07-13.md](LEGACY_ROOM_INVENTORY_2026-07-13.md).
+Status strings such as `lobby` and `playing` do not count as activity. All 34 retained rooms lack `updatedAt`, lack schema-v2 UID binding, and are 154–205 days old by creation time, so all are clearly stale. See [LEGACY_ROOM_INVENTORY_2026-07-13.md](historial/LEGACY_ROOM_INVENTORY_2026-07-13.md).
 
 ## Retention and backup
 

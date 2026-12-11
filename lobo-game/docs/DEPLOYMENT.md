@@ -23,7 +23,7 @@ npm audit
 npm audit --omit=dev
 ```
 
-Review `git diff`, confirm `.env.local` is ignored, inspect `dist` with `npm run preview`, and execute `MANUAL_TEST_PLAN.md` on target browsers/devices. The production build assumes root-path hosting (`base` is Vite default) and client-side routing, so any host must rewrite unknown paths to `/index.html`.
+Review `git diff`, confirm `.env.local` is ignored, inspect `dist` with `npm run preview`, and execute [`PLAYTHROUGH_CHECKLIST.md`](PLAYTHROUGH_CHECKLIST.md) on target browsers/devices. The production build assumes root-path hosting (`base` is Vite default) and client-side routing, so any host must rewrite unknown paths to `/index.html`.
 
 ## Rules deployment
 

@@ -28,7 +28,7 @@ npm run test:rules
 firebase deploy --only database
 ```
 
-The pre-Phase-3 deployed Rules are preserved in `database.rules.before-phase3-2026-07-13.json`. Rollback is an explicit administrator decision because those Rules permit public room access; prefer fixing forward. If emergency rollback is approved, temporarily point `firebase.json` at the backup, deploy only `database`, then restore the strict filename.
+The pre-Phase-3 deployed Rules are preserved in `docs/historial/rules/database.rules.before-phase3-2026-07-13.json`. Rollback is an explicit administrator decision because those Rules permit public room access; prefer fixing forward. If emergency rollback is approved, temporarily point `firebase.json` at the backup, deploy only `database`, then restore the strict filename.
 
 ## Backups and room data
 

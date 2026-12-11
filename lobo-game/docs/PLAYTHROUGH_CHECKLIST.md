@@ -2,7 +2,7 @@
 
 Covers everything fixed or changed in the `KNOWN_ISSUES.md` work (P0–P3, the privacy pass and the rule decisions). None of it has been run on several real devices yet. Tick each box, and write down anything that surprises you.
 
-> `MANUAL_TEST_PLAN.md` is the older, broader plan. Where it disagrees with this file (exile ties end with "no exile", Little Girl "once per game", "both potions in one night"), this file is right: those rules changed.
+> [`MANUAL_TEST_PLAN.md`](historial/MANUAL_TEST_PLAN.md) is the older, broader plan (archived). Where it disagrees with this file (exile ties end with "no exile", Little Girl "once per game", "both potions in one night"), this file is right: those rules changed.
 
 **Tester / date / build / browsers:** ____________________
 
