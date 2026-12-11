@@ -25,6 +25,7 @@ npm run dev
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Vite development server |
+| `npm run dev:emulators` | Vite against the local Auth + Realtime Database emulators (no credentials needed) |
 | `npm run typecheck` | Strict TypeScript project check |
 | `npm run lint` | ESLint, including React Hooks rules |
 | `npm run test:unit` | Logic and component tests with Firebase mocks |

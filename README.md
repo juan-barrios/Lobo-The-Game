@@ -205,8 +205,11 @@ La guía completa está en [`FIREBASE_SETUP.md`](lobo-game/docs/FIREBASE_SETUP.m
 ## Uso
 
 ```
-npm run dev        # servidor de desarrollo de Vite
+npm run dev              # servidor de desarrollo con tu proyecto de Firebase (.env.local)
+npm run dev:emulators    # todo local: emuladores de Firebase + Vite, sin credenciales
 ```
+
+`dev:emulators` usa el proyecto aislado `demo-lobo-the-game` y los emuladores de Auth y Realtime Database con las mismas reglas de seguridad, así que se puede probar una partida completa sin crear un proyecto de Firebase. Necesita Java 17 o superior y Firebase CLI.
 
 1. Abre la URL que muestra Vite, escribe tu nombre y **crea una sala**.
 2. Comparte el código, el enlace o el QR. Cada jugador entra desde su propio navegador (para probar solo, usa ventanas de incógnito o perfiles distintos).
@@ -216,6 +219,7 @@ npm run dev        # servidor de desarrollo de Vite
 | Comando | Función |
 |---|---|
 | `npm run dev` | Servidor de desarrollo |
+| `npm run dev:emulators` | Servidor de desarrollo contra los emuladores locales de Firebase |
 | `npm run typecheck` | Revisión estricta de TypeScript |
 | `npm run lint` | ESLint, incluidas las reglas de React Hooks |
 | `npm run test:unit` | Pruebas de lógica y de componentes con Firebase simulado |
