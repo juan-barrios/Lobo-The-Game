@@ -1,5 +1,6 @@
 # Lobo — Los Hombres Lobo de Castronegro · React · TypeScript · Firebase
 
+[![CI](https://github.com/juan-barrios/Lobo-The-Game/actions/workflows/ci.yml/badge.svg)](https://github.com/juan-barrios/Lobo-The-Game/actions/workflows/ci.yml)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9%20(strict)-3178C6?logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
@@ -243,6 +244,8 @@ npm run test:rules
 | Componentes | Autenticación anónima y sala de espera renderizadas con Testing Library |
 | Simulación | Una partida completa de inicio a fin (noche → día → votación → final) con Firebase simulado en memoria |
 | Reglas de Firebase | 34 casos contra el **emulador** de Realtime Database y Auth: quién puede leer o escribir cada ruta, permisos de un solo uso, salas cerradas y vencidas, acciones de jugadores expulsados |
+
+Resultado en esta versión: **102 pruebas pasan** (67 de lógica y componentes, 1 simulación completa y 34 de reglas en el emulador), y `typecheck`, `lint` y `build` terminan sin errores. GitHub Actions repite todas estas revisiones en cada *push* y *pull request* ([`ci.yml`](.github/workflows/ci.yml)).
 
 Las pruebas de reglas usan el proyecto aislado `demo-lobo-the-game`, así que nunca tocan datos reales. Para lo que no cubren las pruebas automáticas (varios dispositivos reales a la vez) existe una lista de verificación manual: [`PLAYTHROUGH_CHECKLIST.md`](lobo-game/docs/PLAYTHROUGH_CHECKLIST.md).
 
