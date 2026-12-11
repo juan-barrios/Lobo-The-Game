@@ -12,11 +12,24 @@
 - **Frontend (React + TypeScript):** sala de espera con código e invitación por QR, configuración de roles y temporizadores, fases de noche y día, votaciones y pantalla final.
 - **Backend sin servidor (Firebase):** autenticación anónima y Realtime Database con reglas de seguridad estrictas que separan la información pública de la secreta (roles, votos nocturnos, acciones de cada rol).
 
-<!-- TODO: agregar aquí un GIF o capturas de una partida, por ejemplo:
 <p align="center">
-  <img src="lobo-game/docs/img/demo.gif" alt="Partida de Lobo con varios jugadores en distintos navegadores" width="760">
+  <img src="lobo-game/docs/img/partida-movil.png" alt="Cuatro pantallas de una partida en celular: revelación del rol de Hombre Lobo, acción nocturna de los lobos, votación de día y pantalla final con los equipos" width="860">
 </p>
--->
+
+<table>
+  <tr>
+    <td align="center"><img src="lobo-game/docs/img/inicio.png" alt="Pantalla de inicio para crear o unirse a una sala" width="260"></td>
+    <td align="center"><img src="lobo-game/docs/img/sala-de-espera.png" alt="Sala de espera del anfitrión con código QR para invitar y lista de 8 jugadores" width="260"></td>
+    <td align="center"><img src="lobo-game/docs/img/moderador.png" alt="Vista del moderador durante la noche con el control de fases" width="260"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Inicio: crear o unirse a una sala</sub></td>
+    <td align="center"><sub>Sala de espera con invitación por QR</sub></td>
+    <td align="center"><sub>Vista del moderador durante la noche</sub></td>
+  </tr>
+</table>
+
+<sub>Capturas de una partida real de 8 jugadores contra los emuladores de Firebase (`npm run dev:emulators`). La interfaz del juego está en inglés.</sub>
 
 ## Contenido
 
@@ -288,6 +301,7 @@ Las pruebas de reglas usan el proyecto aislado `demo-lobo-the-game`, así que nu
 
 - **El navegador del anfitrión es la autoridad.** No hay Cloud Functions: el anfitrión reparte los roles, resuelve la noche y declara al ganador. Las reglas limitan quién escribe y qué ve cada uno, pero un anfitrión con un cliente modificado podría alterar el resultado. Por eso el juego está pensado para **grupos de confianza**. El siguiente paso es mover el reparto de roles, la resolución de fases y la victoria a funciones en el servidor ([`SECURITY_LIMITATIONS.md`](lobo-game/docs/SECURITY_LIMITATIONS.md)).
 - La identidad anónima se recupera en el mismo perfil del navegador, no al cambiar de dispositivo.
+- Sin narrador, cada rol tiene un tiempo corto para actuar (Cupido, 10 s) y no se muestra una cuenta regresiva; si se acaba, la acción no se registra. Falta mostrar el tiempo restante en ese modo.
 - Las salas vencen a las 24 h, pero no hay un proceso programado que las borre.
 - No hay pruebas automáticas con varios navegadores reales; esa parte se cubre con la lista de verificación manual.
 - `GameContext.tsx` y `GameRoom.tsx` son archivos grandes; dividirlos por responsabilidad facilitaría el mantenimiento.
