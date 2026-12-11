@@ -1,37 +1,31 @@
 # Lobo Game Tests
 
-This directory contains the testing suite for the Lobo Game. It uses **Vitest** for running tests and **React Testing Library** for component interactions.
+The suite uses **Vitest**, **React Testing Library** and, for the security Rules, the **Firebase Emulator Suite**.
 
 ## Structure
 
-*   **`setup.ts`**: Configures the test environment, specifically mocking the Firebase Realtime Database in-memory. This allows tests to run without connecting to a live backend.
-*   **`logic/`**: Granular tests for specific game mechanics.
-    *   `game_start.test.ts`: Room creation, joining, and starting requirements.
-    *   `voting.test.ts`: Voting process, tie-breaking logic, and player exile.
-    *   `roles.test.ts`: Role assignment algorithms and distribution.
-*   **`components/`**: Integration tests rendering React components.
-    *   `Lobby.test.tsx`: Verifies UI updates (Start button state, player list) based on game state.
-*   **`full_simulation.test.ts`**: **The Game Logic File**. A comprehensive end-to-end simulation of a game session (Start -> Night -> Day -> Vote -> End), acting as a primary validation script.
+| Path | What it covers |
+| --- | --- |
+| `setup.ts` | In-memory Firebase Realtime Database mock used by every non-Rules suite, so tests never contact a live backend |
+| `logic/gameRules.test.ts` | Voting, Sheriff double vote, tie-breaks, night order, Witch potions, Hunter, Lovers chain and victory priority |
+| `logic/roles.test.ts`, `logic/roles_composition.test.ts` | Role assignment (Fisher–Yates) and composition validation |
+| `logic/voting.test.ts`, `logic/vote_updates.test.ts` | Exile voting flow and the vote update builder (no public night votes) |
+| `logic/pending_decision.test.ts` | Pending-decision builder keeps the actor off public data |
+| `logic/game_start.test.ts`, `logic/host_modes.test.ts` | Room creation, joining, start requirements, narrated host vs. moderator, replay reset |
+| `logic/night_kill_bug.test.ts`, `logic/little_girl_view.test.ts` | Werewolf vote tally and the Little Girl observation |
+| `logic/phase2Security.test.ts` | UID/player/session separation, stale-action rejection, atomic room reservation, leases and fallbacks |
+| `components/` | `AuthProvider` anonymous sign-in states and the lobby UI |
+| `full_simulation.test.ts` | A complete mocked game from lobby to victory |
+| `rules/database.rules.test.ts` | `database.rules.json` against the Auth + Realtime Database emulators (project `demo-lobo-the-game`) |
+| `logic/_timers.ts` | Shared default timer settings for tests |
 
-## Running Tests
-
-To run all tests:
-
-```bash
-npm test
-```
-
-To run a specific test file:
+## Running tests
 
 ```bash
-npx vitest tests/full_simulation.test.ts
+npm run test:unit         # logic + components
+npm run test:simulation   # full mocked game
+npm test -- --run         # every non-Rules suite
+npm run test:rules        # Rules tests; needs Java 17+ and the Firebase CLI
 ```
 
-## Mocks
-
-The `firebase/database` is mocked in `setup.ts`. It simulates:
-*   `set`, `update`, `push`, `remove`
-*   `onValue` listeners (real-time updates)
-*   `sessionStorage` persistence
-
-This ensures tests are fast, deterministic, and isolated.
+Run a single file with `npx vitest --run tests/logic/voting.test.ts`.
