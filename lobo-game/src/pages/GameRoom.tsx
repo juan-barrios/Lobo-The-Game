@@ -913,12 +913,14 @@ export default function GameRoom() {
           <div className="room-info">
             <span className="room-code-small">Room: {room.code}</span>
           </div>
-          <button
-            className="btn-role-info"
-            onClick={() => setShowRoleInfo(!showRoleInfo)}
-          >
-            {showRoleInfo ? '✕ Hide Role' : '📜 Show Role'}
-          </button>
+          {playerRole && (
+            <button
+              className="btn-role-info"
+              onClick={() => setShowRoleInfo(!showRoleInfo)}
+            >
+              {showRoleInfo ? '✕ Hide Role' : '📜 Show Role'}
+            </button>
+          )}
         </div>
 
         {currentPlayer.loverId && (() => {

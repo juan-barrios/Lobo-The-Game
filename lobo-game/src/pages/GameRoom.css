@@ -1,8 +1,9 @@
 .game-container {
   min-height: 100vh;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   padding: 20px;
   transition: background 0.5s;
 }
@@ -444,7 +445,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.95);
+  background: rgba(0, 0, 0, 0.98);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -642,4 +643,90 @@
   .little-girl-action {
     padding: 14px;
   }
+}
+
+/* Notices shown above and inside the game card */
+.info-box {
+  width: 100%;
+  max-width: 500px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  margin: 0 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(40, 45, 70, 0.75);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.info-box p {
+  margin: 4px 0;
+}
+
+.game-container > .info-box {
+  margin: 20px 0 -8px;
+}
+
+.info-box.lover-notice {
+  background: rgba(233, 30, 99, 0.15);
+  border-color: rgba(233, 30, 99, 0.45);
+  text-align: left;
+}
+
+/* Main confirm button for Cupid, Witch and Little Girl actions */
+.btn-confirm-action {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #ff6b6b 0%, #ff5252 100%);
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+.btn-confirm-action:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.btn-confirm-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Host control to end the game manually */
+.end-game-control {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.end-game-control label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+}
+
+.end-game-control select {
+  flex: 1;
+  max-width: 220px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(30, 35, 55, 0.9);
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
 }

@@ -205,8 +205,8 @@ export default function WaitingRoom() {
               role="img"
               aria-label={`QR code for joining room ${room.code}`}
               size={180}
-              bgColor="#1e233c"
-              fgColor="#ffffff"
+              bgColor="#ffffff"
+              fgColor="#1a1f3c"
               level="M"
             />
             <p className="qr-alternative">Or open this address: <span>{roomUrl}</span></p>
