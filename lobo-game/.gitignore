@@ -22,3 +22,17 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Firebase CLI and emulators
+.firebase/
+firebase-debug.log*
+database-debug.log*
+ui-debug.log*
+
+# Environment files (only .env.local.example is committed)
+.env
+.env.*
+!.env.local.example
+
+# Test coverage
+coverage/
